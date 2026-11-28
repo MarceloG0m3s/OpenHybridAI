@@ -1,4 +1,5 @@
 # OpenHybridAI
+
 Open-source platform for local and hybrid AI workstations.
 
 **A local-first, hardware-agnostic platform for local and hybrid AI workstations.**  
@@ -8,13 +9,13 @@ Open-source platform for local and hybrid AI workstations.
 
 OpenHybridAI is an open-source project focused on making AI workloads easier to run, manage, and monitor across local hardware and optional cloud services — while keeping users in control of their data, costs, hardware, and desktop experience.
 
-OpenHybridAI é um projeto de código aberto dedicado a facilitar a execução, o gerenciamento e o monitoramento de cargas de trabalho de IA em hardware local e serviços de nuvem opcionais — mantendo o usuário no controle dos dados, dos custos, do hardware e da experiência de uso do computador.
+O OpenHybridAI é um projeto de código aberto dedicado a facilitar a execução, o gerenciamento e o monitoramento de cargas de trabalho de IA em hardware local e serviços de nuvem opcionais — mantendo o usuário no controle dos dados, dos custos, do hardware e da experiência de uso do computador.
 
 > **Project stage / Estágio do projeto:** early development. The repository is being established and the architecture is evolving. The principles and roadmap below describe the project direction; they must not be interpreted as a claim that every planned component is already implemented.
 >
 > **Estágio do projeto:** desenvolvimento inicial. O repositório está sendo estruturado e a arquitetura está em evolução. Os princípios e o roadmap abaixo descrevem a direção do projeto; não significam que todos os componentes planejados já estejam implementados.
 
-------------------------------------------------------------------------
+---
 
 ## Contents / Sumário
 
@@ -22,7 +23,8 @@ OpenHybridAI é um projeto de código aberto dedicado a facilitar a execução, 
   - [Overview](#overview)
   - [Core principles](#core-principles)
   - [Architecture direction](#architecture-direction)
-  - [Current status](#project-status--status-do-projeto)
+  - [Storage direction](#storage-direction)
+  - [Project status](#project-status--status-do-projeto)
   - [Initial hardware validation](#initial-hardware-validation)
   - [Roadmap](#roadmap)
   - [Getting started](#getting-started)
@@ -32,6 +34,7 @@ OpenHybridAI é um projeto de código aberto dedicado a facilitar a execução, 
   - [Visão geral](#visão-geral)
   - [Princípios fundamentais](#princípios-fundamentais)
   - [Direção da arquitetura](#direção-da-arquitetura)
+  - [Direção do armazenamento](#direção-do-armazenamento)
   - [Status do projeto](#project-status--status-do-projeto)
   - [Validação inicial de hardware](#validação-inicial-de-hardware)
   - [Roadmap](#roadmap-1)
@@ -39,13 +42,13 @@ OpenHybridAI é um projeto de código aberto dedicado a facilitar a execução, 
   - [Como contribuir](#como-contribuir)
   - [Licença](#licença)
 
-------------------------------------------------------------------------
+---
 
 # English
 
 ## Overview
 
-AI workstations often combine different GPUs, drivers, runtimes, and applications. Managing these components can become complex — especially when local processing, cloud services, power consumption, and desktop responsiveness all matter.
+AI workstations often combine different GPUs, drivers, runtimes, and applications. Managing these components can become complex — especially when local processing, optional cloud services, resource consumption, and desktop responsiveness all matter.
 
 OpenHybridAI aims to provide a unified, transparent approach to this environment. The project is being designed around local execution first, with cloud services available only as an optional and user-controlled extension.
 
@@ -57,68 +60,80 @@ The long-term goal is to help users make better use of the hardware they already
 
 Local hardware is the preferred execution path whenever it can handle the workload.
 
-### 2. Cloud is optional
+### 2. Cloud by explicit authorization
 
-Cloud services are an extension, not a requirement. A workload must not be sent to a paid cloud service without the user’s authorization.
+Cloud services are optional, not a requirement or automatic fallback. Paid cloud execution requires the user's explicit authorization.
 
-### 3. Permission by category
+### 3. Permission by workload category
 
-The intended policy model allows users to authorize or deny cloud processing by workload category, instead of granting unrestricted access to every task.
+The intended policy model allows users to authorize or deny cloud processing by workload category. Unknown or unclassified workloads must not be sent to cloud automatically.
 
 ### 4. User-controlled spending
 
-Cloud spending must be governed by an explicit user-defined budget. A zero budget (`R$ 0`) means no cloud spending is authorized. When cloud execution is unavailable or not authorized, the system should prefer a suitable local path whenever possible.
+Cloud spending must be governed by an explicit user-defined budget. A zero budget (`R$ 0`) prohibits paid cloud execution. If a request cannot be priced reliably, it must not be dispatched automatically.
 
 ### 5. Desktop-first resource protection
 
-Interactive desktop use must remain a priority. The planned protection layer will aim to prevent background AI workloads from making the workstation unpleasant or impractical to use.
+Interactive desktop use has priority over background AI workloads. The planned scheduler should be able to defer work, limit concurrency, reduce workload intensity when supported, and pause or gradually resume eligible background tasks.
 
 ### 6. Hardware independence
 
-The project is intended to avoid vendor lock-in and to support heterogeneous workstations. Compatibility must be validated per hardware, driver, runtime, and operating-system combination.
+The project is intended to avoid vendor lock-in and support heterogeneous workstations. Compatibility must be validated for each hardware, driver, runtime, and operating-system combination. Different GPUs are treated as independent execution resources unless shared execution is separately implemented and validated.
 
 ## Architecture direction
 
-The following is the intended direction, not a declaration that these components are already available.
+The architecture separates system discovery, capability reporting, workload classification, policy decisions, scheduling, runtime adapters, storage, and observability.
 
-| Area                | Intended responsibility                                           | Status              |
-|:--------------------|-------------------------------------------------------------------|:--------------------|
-| System diagnostics  | Discover hardware, drivers, memory, and runtime availability      | Planned             |
-| Hardware adapters   | Identify and interface with supported AMD and NVIDIA environments | Under investigation |
-| Local inference     | Connect to local runtimes such as Ollama and llama.cpp            | Planned             |
-| Workload routing    | Select an execution path based on capability and policy           | Planned             |
-| Hybrid/cloud policy | Apply category permissions and explicit spending limits           | Planned             |
-| Desktop protection  | Prioritize interactive use and manage background workloads        | Planned             |
-| Observability       | Report workload activity, resource use, and relevant diagnostics  | Planned             |
+| Area | Intended responsibility | Status |
+|---|---|---|
+| System discovery | Identify hardware, drivers, memory, and runtime availability | Planned |
+| Capability registry | Describe detected, available, and validated backends | Planned |
+| Hardware adapters | Isolate vendor-specific device and runtime interfaces | Under investigation |
+| Local inference | Connect to local runtimes such as Ollama and llama.cpp | Planned |
+| Workload classification | Identify task category, requirements, and priority | Planned |
+| Workload scheduling | Select, defer, queue, pause, and resume eligible tasks | Planned |
+| Hybrid/cloud policy | Apply category permissions and explicit spending limits | Planned |
+| Desktop protection | Prioritize interactive use and manage background workloads | Planned |
+| Storage and persistence | Separate application state from large AI assets | Planned |
+| Observability | Report decisions, workload activity, and resource information | Planned |
 
-Potential integrations such as Ollama, llama.cpp, and LiteLLM are part of the exploration and roadmap. Their inclusion here does not mean that an integration is already implemented or officially supported.
+Potential integrations such as Ollama, llama.cpp, and LiteLLM are candidates for evaluation. Their inclusion here does not mean that an integration is already implemented or officially supported.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
+
+## Storage direction
+
+The reference Linux development environment separates large AI assets from persistent application data:
+
+| Location | Intended contents |
+|---|---|
+| `/var/mnt/openhybridai/` | Models, containers, datasets, workflows, outputs, cache, and temporary workload data |
+| `/var/mnt/openhybridai-data/` | Configurations, databases, logs, application state, and persistent volumes |
+
+These are reference paths, not mandatory paths for every installation. The application is expected to support configurable storage locations and must not rely on fixed disk device names.
 
 ## Project status / Status do projeto
 
 OpenHybridAI is in **early development**.
 
-The public repository is currently at its initial scaffolding stage. It does not yet provide a stable application release, installer, or complete end-user setup procedure.
+The public repository is currently focused on establishing project foundations, documenting the architecture, and validating the development environment. It does not yet provide a stable application release, installer, or complete end-user setup procedure.
 
-The project will document implementation status explicitly so that tested capabilities, work in progress, and future plans remain distinguishable.
+The project will distinguish clearly between implemented, experimentally validated, planned, and unsupported capabilities.
 
 ## Initial hardware validation
 
-An initial Linux workstation validation was performed using a mixed AMD and NVIDIA GPU configuration.
+Initial development checks have been performed on a Linux workstation with a mixed AMD and NVIDIA GPU configuration.
 
-| Component           | Observed configuration                                         | Recorded result                                         |
-|:--------------------|:---------------------------------------------------------------|:--------------------------------------------------------|
-| Operating system    | Bazzite Linux                                                  | Test environment                                        |
-| AMD GPU             | Radeon RX 6800, `amdgpu` / ROCm                                | ROCm stress test reported as passed                     |
-| NVIDIA GPU          | GeForce RTX 2060, NVIDIA Open Kernel Module `620.73.04` / CUDA | CUDA VectorAdd and N-Body tests reported as passed      |
-| Mixed-GPU operation | AMD and NVIDIA workloads active during the same test session   | No noticeable desktop slowdown was reported by the user |
+| Component | Observed configuration | Recorded result |
+|---|---|---|
+| Operating system | Bazzite Linux | Reference test environment |
+| AMD GPU | Radeon RX 6800, `amdgpu` / ROCm | Initial ROCm workload test reported as passed |
+| NVIDIA GPU | GeForce RTX 2060, NVIDIA Open Kernel Module / CUDA | CUDA VectorAdd and N-Body tests reported as passed |
+| Mixed-GPU operation | AMD and NVIDIA workloads active during the same test session | No noticeable desktop slowdown was reported by the user |
 
-### Important thermal note
+These results provide initial evidence that both vendor stacks can execute workloads in the same workstation environment. They apply only to the tested machine and software configuration.
 
-The RX 6800 monitoring log recorded hotspot temperatures reaching approximately **98 °C**, along with `THROTTLED` status during periods of high GPU activity.
-
-This requires further investigation and thermal validation. The observed run is useful as an initial compatibility test, but it must not be presented as a certified or fully stable thermal profile.
-
-These results apply only to the specific test machine and software configuration. They do not establish universal hardware compatibility, unified VRAM, automatic model sharding, or production readiness.
+They do not establish universal compatibility, shared VRAM, automatic model sharding, or production readiness. Further validation is required as supported hardware and runtimes are defined.
 
 ## Roadmap
 
@@ -126,14 +141,18 @@ The roadmap is incremental and subject to change.
 
 - [x] Create the public GitHub repository and establish the MIT license.
 - [x] Perform initial AMD and NVIDIA workload validation on one Linux workstation.
-- [ ] Expand bilingual project and technical documentation.
-- [ ] Build reproducible system and hardware diagnostic tools.
+- [x] Establish initial agent development guidelines.
+- [x] Complete the initial bilingual architecture proposal.
+- [ ] Define MVP scope and acceptance criteria.
+- [ ] Build reproducible, read-only system and hardware diagnostic tools.
 - [ ] Create repeatable CUDA and ROCm validation procedures.
-- [ ] Evaluate and integrate local inference runtimes such as Ollama and llama.cpp.
-- [ ] Evaluate workload routing and orchestration options, including LiteLLM.
-- [ ] Design the category-based permission and cloud-budget policy engine.
-- [ ] Implement local-first fallback behavior.
-- [ ] Develop desktop-first resource protection and workload prioritization.
+- [ ] Evaluate and integrate the first local inference runtime.
+- [ ] Define workload metadata and category classification.
+- [ ] Implement local-first policy and cloud authorization controls.
+- [ ] Implement initial local workload scheduling.
+- [ ] Develop desktop-first resource protection and background workload management.
+- [ ] Implement persistent configuration, state, and observability.
+- [ ] Evaluate optional cloud integrations after authorization and budget controls are validated.
 - [ ] Expand the compatibility matrix across hardware and Linux environments.
 
 A roadmap item is not an implemented feature until it has code, documentation, and reproducible validation.
@@ -144,12 +163,12 @@ At this stage, the repository is intended for project tracking and development. 
 
 To obtain the repository:
 
-``` bash
+```bash
 git clone https://github.com/MarceloG0m3s/OpenHybridAI.git
 cd OpenHybridAI
 ```
 
-Check the project documentation and open issues before attempting to use or build components that are still under development.
+Review the project documentation and open issues before attempting to use or build components that are still under development.
 
 ## Contributing
 
@@ -171,17 +190,17 @@ For code contributions, open a pull request with a clear description of the chan
 
 OpenHybridAI is distributed under the [MIT License](LICENSE).
 
-------------------------------------------------------------------------
+---
 
 # Português
 
 ## Visão geral
 
-Estações de trabalho voltadas à inteligência artificial frequentemente combinam diferentes GPUs, drivers, runtimes e aplicativos. Gerenciar esses componentes pode se tornar complexo — especialmente quando processamento local, serviços em nuvem, consumo de energia e fluidez do desktop são importantes.
+Estações de trabalho voltadas à inteligência artificial frequentemente combinam diferentes GPUs, drivers, runtimes e aplicativos. Gerenciar esses componentes pode se tornar complexo — especialmente quando processamento local, serviços opcionais em nuvem, consumo de recursos e fluidez do desktop são importantes.
 
 O OpenHybridAI pretende oferecer uma abordagem unificada e transparente para esse ambiente. O projeto está sendo concebido com prioridade para execução local, permitindo serviços em nuvem apenas como uma extensão opcional e controlada pelo usuário.
 
-O objetivo de longo prazo é ajudar as pessoas a aproveitar melhor o hardware que já possuem, escolher onde cada carga de trabalho será executada e entender o que está acontecendo em seus sistemas.
+O objetivo de longo prazo é ajudar as pessoas a aproveitar melhor o hardware que já possuem, escolher onde cada tarefa será executada e entender o que está acontecendo em seus sistemas.
 
 ## Princípios fundamentais
 
@@ -189,68 +208,80 @@ O objetivo de longo prazo é ajudar as pessoas a aproveitar melhor o hardware qu
 
 O hardware local é o caminho preferencial sempre que tiver capacidade para executar a tarefa.
 
-### 2. Nuvem opcional
+### 2. Nuvem mediante autorização explícita
 
-Serviços em nuvem são uma extensão, não uma exigência. Nenhuma tarefa deve ser enviada a um serviço pago de nuvem sem autorização do usuário.
+Serviços em nuvem são opcionais, não uma exigência ou fallback automático. A execução paga em nuvem exige autorização explícita do usuário.
 
-### 3. Permissões por categoria
+### 3. Permissões por categoria de tarefa
 
-O modelo de políticas pretendido permitirá autorizar ou bloquear o processamento em nuvem por categoria de carga de trabalho, em vez de conceder acesso irrestrito a todas as tarefas.
+O modelo de políticas pretendido permitirá autorizar ou bloquear o processamento em nuvem por categoria de tarefa. Tarefas desconhecidas ou não classificadas não podem ser enviadas automaticamente à nuvem.
 
 ### 4. Gastos sob controle do usuário
 
-Os gastos com serviços em nuvem deverão obedecer a um orçamento definido explicitamente pelo usuário. Um orçamento zerado (`R$ 0`) significa que nenhum gasto com nuvem está autorizado. Quando a execução em nuvem não estiver disponível ou autorizada, o sistema deverá priorizar um caminho local adequado sempre que possível.
+Os gastos com serviços em nuvem deverão obedecer a um orçamento definido explicitamente pelo usuário. Um orçamento zerado (`R$ 0`) proíbe a execução paga em nuvem. Se uma solicitação não puder ser precificada com confiabilidade, ela não deverá ser enviada automaticamente.
 
-### 5. Proteção do desktop em primeiro lugar
+### 5. Proteção dos recursos do desktop
 
-A utilização interativa do computador deve ser prioridade. A camada de proteção planejada deverá evitar que cargas de trabalho de IA executadas em segundo plano tornem a estação de trabalho lenta, desconfortável ou impraticável de usar.
+A utilização interativa do computador tem prioridade sobre tarefas de IA em segundo plano. O escalonador planejado deverá conseguir adiar tarefas, limitar concorrência, reduzir a intensidade quando houver suporte e pausar ou retomar gradualmente tarefas elegíveis em segundo plano.
 
 ### 6. Independência de hardware
 
-O projeto pretende evitar dependência de um único fabricante e atender estações de trabalho com hardware heterogêneo. A compatibilidade deverá ser validada para cada combinação de hardware, driver, runtime e sistema operacional.
+O projeto pretende evitar dependência de um único fabricante e atender estações de trabalho heterogêneas. A compatibilidade deverá ser validada para cada combinação de hardware, driver, runtime e sistema operacional. GPUs diferentes serão tratadas como recursos de execução independentes, salvo quando uma capacidade de execução compartilhada for implementada e validada separadamente.
 
 ## Direção da arquitetura
 
-A tabela abaixo apresenta a direção pretendida, e não uma declaração de que esses componentes já estejam disponíveis.
+A arquitetura separa descoberta do sistema, registro de capacidades, classificação de tarefas, decisões de políticas, escalonamento, adaptadores de runtimes, armazenamento e observabilidade.
 
-| Área                     | Responsabilidade pretendida                                                 | Status          |
-|:-------------------------|:----------------------------------------------------------------------------|:----------------|
-| Diagnóstico do sistema   | Identificar hardware, drivers, memória e disponibilidade de runtimes        | Planejado       |
-| Adaptadores de hardware  | Identificar e integrar ambientes AMD e NVIDIA compatíveis                   | Em investigação |
-| Inferência local         | Conectar a runtimes locais como Ollama e llama.cpp                          | Planejado       |
-| Roteamento de tarefas    | Selecionar o caminho de execução conforme capacidade e políticas            | Planejado       |
-| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos             | Planejado       |
-| Proteção do desktop      | Priorizar o uso interativo e gerenciar tarefas em segundo plano             | Planejado       |
-| Observabilidade          | Apresentar atividade das tarefas, uso de recursos e diagnósticos relevantes | Planejado       |
+| Área | Responsabilidade pretendida | Status |
+|---|---|---|
+| Descoberta do sistema | Identificar hardware, drivers, memória e disponibilidade de runtimes | Planejado |
+| Registro de capacidades | Descrever backends identificados, disponíveis e validados | Planejado |
+| Adaptadores de hardware | Isolar interfaces específicas de dispositivos e runtimes | Em investigação |
+| Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Planejado |
+| Classificação de tarefas | Identificar categoria, requisitos e prioridade | Planejado |
+| Escalonamento de tarefas | Selecionar, adiar, enfileirar, pausar e retomar tarefas elegíveis | Planejado |
+| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Planejado |
+| Proteção do desktop | Priorizar o uso interativo e gerenciar tarefas em segundo plano | Planejado |
+| Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Planejado |
+| Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Planejado |
 
-Integrações potenciais como Ollama, llama.cpp e LiteLLM fazem parte da pesquisa e do roadmap. Sua menção não significa que já estejam implementadas ou oficialmente suportadas.
+Integrações potenciais como Ollama, llama.cpp e LiteLLM são candidatas à avaliação. Sua menção não significa que já estejam implementadas ou oficialmente suportadas.
+
+Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
+
+## Direção do armazenamento
+
+O ambiente de desenvolvimento Linux de referência separa os ativos grandes de IA dos dados persistentes da aplicação:
+
+| Local | Conteúdo pretendido |
+|---|---|
+| `/var/mnt/openhybridai/` | Modelos, containers, datasets, workflows, resultados, cache e dados temporários das tarefas |
+| `/var/mnt/openhybridai-data/` | Configurações, bancos de dados, logs, estado da aplicação e volumes persistentes |
+
+Esses são caminhos de referência, não caminhos obrigatórios para toda instalação. A aplicação deverá permitir locais configuráveis e não poderá depender de nomes fixos de dispositivos de armazenamento.
 
 ## Status do projeto
 
 O OpenHybridAI está em **estágio inicial de desenvolvimento**.
 
-O repositório público encontra-se em sua fase inicial de estruturação. Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
+O repositório público está atualmente focado em estabelecer as bases do projeto, documentar a arquitetura e validar o ambiente de desenvolvimento. Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
 
-O projeto documentará explicitamente o status de cada implementação para manter claras as diferenças entre funcionalidades testadas, trabalhos em andamento e planos futuros.
+O projeto distinguirá claramente funcionalidades implementadas, validadas experimentalmente, planejadas e não suportadas.
 
 ## Validação inicial de hardware
 
-Foi realizada uma validação inicial em uma estação de trabalho Linux com uma configuração mista de GPUs AMD e NVIDIA.
+Foram realizados testes iniciais de desenvolvimento em uma estação Linux com uma configuração mista de GPUs AMD e NVIDIA.
 
-| Componente               | Configuração observada                                         | Resultado registrado                                     |
-|:-------------------------|:---------------------------------------------------------------|:---------------------------------------------------------|
-| Sistema operacional      | Bazzite Linux                                                  | Ambiente de testes                                       |
-| GPU AMD                  | Radeon RX 6800, `amdgpu` / ROCm                                | Teste de estresse ROCm reportado como aprovado           |
-| GPU NVIDIA               | GeForce RTX 2060, NVIDIA Open Kernel Module `620.73.04` / CUDA | Testes CUDA VectorAdd e N-Body reportados como aprovados |
-| Operação com GPUs mistas | Cargas AMD e NVIDIA ativas durante a mesma sessão de testes    | Usuário não percebeu lentidão no desktop                 |
+| Componente | Configuração observada | Resultado registrado |
+|---|---|---|
+| Sistema operacional | Bazzite Linux | Ambiente de testes de referência |
+| GPU AMD | Radeon RX 6800, `amdgpu` / ROCm | Teste inicial de carga ROCm reportado como aprovado |
+| GPU NVIDIA | GeForce RTX 2060, NVIDIA Open Kernel Module / CUDA | Testes CUDA VectorAdd e N-Body reportados como aprovados |
+| Operação com GPUs mistas | Cargas AMD e NVIDIA ativas durante a mesma sessão de testes | Usuário não percebeu lentidão no desktop |
 
-### Observação térmica importante
+Esses resultados fornecem evidência inicial de que as duas pilhas de fabricantes conseguem executar tarefas no mesmo ambiente de estação de trabalho. Eles se aplicam somente à máquina e à configuração de software testadas.
 
-O registro de monitoramento da RX 6800 apresentou temperaturas de hotspot próximas de **98 °C**, além de indicação `THROTTLED` durante períodos de alta atividade da GPU.
-
-Esse comportamento exige investigação e validação térmica adicionais. A execução observada é útil como teste inicial de compatibilidade, mas não deve ser apresentada como um perfil térmico certificado ou plenamente estável.
-
-Esses resultados são válidos somente para a máquina e a configuração de software utilizadas nos testes. Eles não comprovam compatibilidade universal de hardware, VRAM unificada, divisão automática de modelos entre GPUs ou prontidão para produção.
+Não comprovam compatibilidade universal, VRAM compartilhada, divisão automática de modelos ou prontidão para produção. Novas validações serão necessárias conforme o hardware e os runtimes suportados forem definidos.
 
 ## Roadmap
 
@@ -258,14 +289,18 @@ O roadmap será desenvolvido de forma incremental e poderá ser alterado.
 
 - [x] Criar o repositório público no GitHub e estabelecer a licença MIT.
 - [x] Realizar validação inicial de cargas AMD e NVIDIA em uma estação Linux.
-- [ ] Ampliar a documentação bilíngue do projeto e da parte técnica.
-- [ ] Desenvolver ferramentas reproduzíveis de diagnóstico do sistema e hardware.
+- [x] Estabelecer diretrizes iniciais para agentes de desenvolvimento.
+- [x] Completar a proposta inicial de arquitetura bilíngue.
+- [ ] Definir o escopo e os critérios de aceitação do MVP.
+- [ ] Desenvolver ferramentas reproduzíveis de diagnóstico somente de leitura do sistema e hardware.
 - [ ] Criar procedimentos repetíveis de validação CUDA e ROCm.
-- [ ] Avaliar e integrar runtimes de inferência local, como Ollama e llama.cpp.
-- [ ] Avaliar opções de roteamento e orquestração de tarefas, incluindo LiteLLM.
-- [ ] Projetar o mecanismo de políticas de permissões por categoria e orçamento de nuvem.
-- [ ] Implementar o comportamento de fallback local.
-- [ ] Desenvolver proteção de recursos e priorização de tarefas para preservar o desktop.
+- [ ] Avaliar e integrar o primeiro runtime de inferência local.
+- [ ] Definir metadados e classificação de categorias de tarefas.
+- [ ] Implementar políticas local-first e controles de autorização de nuvem.
+- [ ] Implementar o escalonamento local inicial de tarefas.
+- [ ] Desenvolver proteção de recursos e gerenciamento de tarefas em segundo plano para preservar o desktop.
+- [ ] Implementar configuração persistente, estado e observabilidade.
+- [ ] Avaliar integrações opcionais de nuvem após validar controles de autorização e orçamento.
 - [ ] Ampliar a matriz de compatibilidade entre hardwares e ambientes Linux.
 
 Um item do roadmap só deverá ser considerado uma funcionalidade implementada quando possuir código, documentação e validação reproduzível.
@@ -276,7 +311,7 @@ Neste estágio, o repositório serve para acompanhamento e desenvolvimento do pr
 
 Para obter o repositório:
 
-``` bash
+```bash
 git clone https://github.com/MarceloG0m3s/OpenHybridAI.git
 cd OpenHybridAI
 ```
@@ -303,9 +338,7 @@ Para contribuições de código, abra um pull request com uma descrição clara 
 
 O OpenHybridAI é distribuído sob a [Licença MIT](LICENSE).
 
-------------------------------------------------------------------------
-
-------------------------------------------------------------------------
+---
 
 **OpenHybridAI**  
 Local-first. Hybrid by choice. User-controlled.  
