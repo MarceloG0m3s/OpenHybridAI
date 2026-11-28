@@ -2,15 +2,15 @@
 
 **Technical architecture proposal / Proposta de arquitetura técnica**  
 **Status / Estado:** Draft — early development / Rascunho — desenvolvimento inicial  
-**Document version / Versão do documento:** 0.1
+**Document version / Versão do documento:** 0.2
 
 > **Important / Importante**
 >
-> This document describes the intended architecture and engineering direction of OpenHybridAI. It is not a statement that all components, integrations, or behaviors are already implemented.
+> This document describes the intended architecture and engineering direction of OpenHybridAI. It does not claim that every component, integration, or behavior is already implemented.
 >
 > Este documento descreve a arquitetura pretendida e a direção de engenharia do OpenHybridAI. Ele não afirma que todos os componentes, integrações ou comportamentos já estejam implementados.
 
-------------------------------------------------------------------------
+---
 
 ## Contents / Sumário
 
@@ -19,415 +19,884 @@
   - [1.2 Architecture principles](#12-architecture-principles)
   - [1.3 System context](#13-system-context)
   - [1.4 Logical components](#14-logical-components)
-  - [1.5 Workload execution lifecycle](#15-workload-execution-lifecycle)
+  - [1.5 Workload lifecycle](#15-workload-lifecycle)
   - [1.6 Hybrid and cloud authorization](#16-hybrid-and-cloud-authorization)
-  - [1.7 Hardware and GPU strategy](#17-hardware-and-gpu-strategy)
-  - [1.8 Desktop protection and scheduling](#18-desktop-protection-and-scheduling)
-  - [1.9 Observability and diagnostics](#19-observability-and-diagnostics)
-  - [1.10 Security and privacy boundaries](#110-security-and-privacy-boundaries)
-  - [1.11 Deployment direction](#111-deployment-direction)
-  - [1.12 Failure handling](#112-failure-handling)
-  - [1.13 Proposed implementation sequence](#113-proposed-implementation-sequence)
-  - [1.14 Technology evaluation](#114-technology-evaluation)
-  - [1.15 Open architecture questions](#115-open-architecture-questions)
+  - [1.7 Hardware and execution backends](#17-hardware-and-execution-backends)
+  - [1.8 Scheduling and desktop protection](#18-scheduling-and-desktop-protection)
+  - [1.9 Storage and persistence](#19-storage-and-persistence)
+  - [1.10 Observability and diagnostics](#110-observability-and-diagnostics)
+  - [1.11 Security and privacy](#111-security-and-privacy)
+  - [1.12 Deployment and operation](#112-deployment-and-operation)
+  - [1.13 Failure handling](#113-failure-handling)
+  - [1.14 Implementation sequence](#114-implementation-sequence)
+  - [1.15 Open decisions](#115-open-decisions)
 - [2. Português](#2-português)
   - [2.1 Objetivo e escopo](#21-objetivo-e-escopo)
   - [2.2 Princípios de arquitetura](#22-princípios-de-arquitetura)
   - [2.3 Contexto do sistema](#23-contexto-do-sistema)
   - [2.4 Componentes lógicos](#24-componentes-lógicos)
-  - [2.5 Ciclo de execução de uma tarefa](#25-ciclo-de-execução-de-uma-tarefa)
+  - [2.5 Ciclo de vida de uma tarefa](#25-ciclo-de-vida-de-uma-tarefa)
   - [2.6 Autorização híbrida e uso da nuvem](#26-autorização-híbrida-e-uso-da-nuvem)
-  - [2.7 Estratégia de hardware e GPUs](#27-estratégia-de-hardware-e-gpus)
-  - [2.8 Proteção do desktop e escalonamento](#28-proteção-do-desktop-e-escalonamento)
-  - [2.9 Observabilidade e diagnósticos](#29-observabilidade-e-diagnósticos)
-  - [2.10 Limites de segurança e privacidade](#210-limites-de-segurança-e-privacidade)
-  - [2.11 Direção de implantação](#211-direção-de-implantação)
-  - [2.12 Tratamento de falhas](#212-tratamento-de-falhas)
-  - [2.13 Sequência proposta de implementação](#213-sequência-proposta-de-implementação)
-  - [2.14 Avaliação de tecnologias](#214-avaliação-de-tecnologias)
-  - [2.15 Questões arquiteturais em aberto](#215-questões-arquiteturais-em-aberto)
+  - [2.7 Hardware e backends de execução](#27-hardware-e-backends-de-execução)
+  - [2.8 Escalonamento e proteção do desktop](#28-escalonamento-e-proteção-do-desktop)
+  - [2.9 Armazenamento e persistência](#29-armazenamento-e-persistência)
+  - [2.10 Observabilidade e diagnósticos](#210-observabilidade-e-diagnósticos)
+  - [2.11 Segurança e privacidade](#211-segurança-e-privacidade)
+  - [2.12 Implantação e operação](#212-implantação-e-operação)
+  - [2.13 Tratamento de falhas](#213-tratamento-de-falhas)
+  - [2.14 Sequência de implementação](#214-sequência-de-implementação)
+  - [2.15 Decisões em aberto](#215-decisões-em-aberto)
 
-------------------------------------------------------------------------
+---
 
 # 1. English
 
 ## 1.1 Purpose and scope
 
-OpenHybridAI is intended to be a local-first control and orchestration layer for AI workloads on personal workstations. It should help users discover available hardware, identify usable execution backends, choose where a workload runs, and understand the resource and cost implications.
+OpenHybridAI is intended to be a local-first control and orchestration layer for AI workloads on personal workstations. It should help users discover hardware, identify usable execution backends, select where workloads run, and understand resource and cost implications.
 
-The system is designed for heterogeneous environments, including workstations with AMD and NVIDIA GPUs. Local execution is the default preference. Cloud execution is an optional capability that must remain subject to explicit user authorization and spending limits.
+The system targets heterogeneous environments, including workstations with AMD and NVIDIA GPUs. Local execution is the preferred path. Cloud execution is optional and must remain under explicit user control.
 
-The architecture separates policy decisions from inference engines and hardware-specific runtimes. This separation is intended to make the system easier to extend without binding the whole project to one GPU vendor, inference runtime, or cloud provider.
+The architecture separates policy decisions, workload scheduling, hardware discovery, and inference runtimes. These boundaries should allow components to evolve without binding the project to one GPU vendor, inference engine, or cloud provider.
 
-### Scope
-
-The intended scope includes:
+### Initial scope
 
 - Read-only system and hardware discovery.
 - Detection of relevant drivers and compute runtimes.
-- A common capability description for available execution backends.
-- Local inference integration.
+- A normalized description of backend capabilities.
+- Integration with local inference runtimes.
 - Workload classification and policy evaluation.
-- Local-first workload routing.
-- Optional, permission-controlled cloud execution.
+- Local-first workload scheduling and routing.
+- Optional cloud execution with explicit authorization.
 - User-defined cloud spending limits.
-- Desktop responsiveness and resource protection.
-- Diagnostics, logs, and workload observability.
+- Desktop responsiveness and background workload management.
+- Persistent configuration, state, and operational data.
+- Diagnostics and workload observability.
 
-### Non-goals and explicit limitations
+### Non-goals and limitations
 
-The initial architecture does **not** assume:
+The initial architecture does not assume:
 
 - That VRAM from different GPUs can be combined into one memory pool.
-- That a model can automatically be split across AMD and NVIDIA GPUs.
-- That every model or runtime supports every GPU.
-- That a successful test on one workstation proves universal compatibility.
+- That models can automatically be split across AMD and NVIDIA GPUs.
+- That every model or runtime supports every device.
+- That a detected device is automatically a usable inference backend.
 - That cloud execution is enabled by default.
-- That every technology listed in this document is already integrated.
+- That candidate technologies are already integrated.
+- That one workstation test proves universal compatibility.
 
-These capabilities require independent implementation and reproducible validation before they can be advertised as supported.
+These capabilities require separate implementation and reproducible validation before being described as supported.
 
 ## 1.2 Architecture principles
 
 ### Local-first
 
-The scheduler should prefer a suitable local backend. Local execution avoids unnecessary network dependency and can reduce recurring cloud costs and data exposure.
+Prefer a suitable local backend whenever it can satisfy the workload requirements.
 
-### Cloud by explicit choice
+### Cloud by explicit authorization
 
-Cloud execution is an optional route. The system must not send a workload to a paid provider merely because a local request failed.
+Cloud is an optional execution route, not an automatic fallback after local failure. Paid cloud requests require explicit authorization under the user's policy.
 
-### Authorization by workload category
+### Permission by workload category
 
-Cloud permission should be configurable by workload category. A user’s approval for one category must not silently authorize unrelated categories.
+Cloud permission is evaluated by workload category. Authorization for one category must not silently authorize another. Unknown or unclassified workloads are not eligible for automatic cloud routing.
 
-The category taxonomy is still an architecture decision to be finalized. Every workload must carry a category or be rejected from cloud routing until its classification is known.
+### User-controlled spending
 
-### Explicit spending limits
+The user defines the cloud budget. A budget of `R$ 0` prohibits paid cloud execution. If a request cannot be priced with sufficient confidence, it must not be dispatched automatically.
 
-The user must be able to define a cloud budget. A budget of `R$ 0` means that paid cloud execution is not authorized.
+### Desktop-first resource management
 
-The policy layer must check authorization and budget before dispatching a cloud request. If the expected cost cannot be determined with sufficient confidence, the request should not be sent automatically.
-
-### Desktop-first behavior
-
-Interactive use of the workstation takes priority over background AI workloads. The scheduler should be able to defer, reduce, or pause background work when resource pressure threatens desktop responsiveness.
+Interactive desktop responsiveness has priority over background AI workloads. Scheduling decisions should account for system pressure and avoid making the workstation unusable.
 
 ### Hardware and vendor independence
 
-Hardware-specific behavior belongs behind adapters. The core policy and scheduling logic should not depend directly on AMD-only or NVIDIA-only APIs.
+Vendor-specific behavior belongs behind adapters. Core policy and scheduling logic should not depend directly on AMD-only or NVIDIA-only APIs.
 
 ### Observable decisions
 
-The system should be able to explain why a workload was routed, deferred, rejected, or sent to a particular backend. Resource use and cloud spending should be visible to the user.
+The system should explain why a workload was selected, deferred, paused, rejected, or routed to a particular backend.
 
-### Fail safely
+### Safe and reversible operation
 
-Missing permission, unknown workload classification, unavailable pricing, or uncertain cloud authorization must not result in an automatic paid request.
+Initial discovery is read-only. Changes that affect the host system require explicit user authorization and a clear explanation of their impact.
 
 ## 1.3 System context
 
-The following diagram shows the intended high-level boundaries. It is conceptual and does not represent a completed implementation.
+The diagram shows intended boundaries. It is conceptual and does not represent a completed implementation.
 
-``` mermaid
+```mermaid
 flowchart TB
     USER["User"]
-    CLIENTS["AI Applications and Interfaces<br/>Potential clients: Open WebUI, ComfyUI"]
-    OHAI["OpenHybridAI Control Layer"]
-    POLICY["Policy and Authorization"]
-    ROUTER["Workload Scheduler and Router"]
-    DIAG["System Discovery and Diagnostics"]
-    LOCAL["Local Inference Adapters<br/>Potential: Ollama, llama.cpp"]
-    GPU["Hardware and Compute Backends<br/>AMD ROCm / NVIDIA CUDA"]
-    CLOUD["Optional Cloud Adapter<br/>Provider integration under evaluation"]
-    OBS["Logs, Metrics and Diagnostics"]
+    CLIENTS["AI Applications and Interfaces"]
+    CONTROL["OpenHybridAI Control Layer"]
+    DISCOVERY["System Discovery"]
+    CAPABILITIES["Capability Registry"]
+    CLASSIFIER["Workload Classifier"]
+    POLICY["Policy Engine"]
+    SCHEDULER["Scheduler and Router"]
+    LOCAL["Local Runtime Adapters"]
+    HARDWARE["AMD / NVIDIA / CPU Backends"]
+    CLOUD["Optional Cloud Adapter"]
+    STORAGE["Configuration and State"]
+    OBS["Observability"]
 
     USER --> CLIENTS
-    CLIENTS --> OHAI
-    OHAI --> POLICY
-    OHAI --> ROUTER
-    OHAI --> DIAG
-    ROUTER --> LOCAL
-    LOCAL --> GPU
-    ROUTER --> CLOUD
-    OHAI --> OBS
-    DIAG --> OBS
-    POLICY --> OBS
-    ROUTER --> OBS
+    CLIENTS --> CONTROL
+    CONTROL --> DISCOVERY
+    DISCOVERY --> CAPABILITIES
+    CONTROL --> CLASSIFIER
+    CONTROL --> POLICY
+    CLASSIFIER --> POLICY
+    POLICY --> SCHEDULER
+    CAPABILITIES --> SCHEDULER
+    SCHEDULER --> LOCAL
+    LOCAL --> HARDWARE
+    SCHEDULER --> CLOUD
+    CONTROL --> STORAGE
+    CONTROL --> OBS
+    SCHEDULER --> OBS
 ```
 
-The control layer coordinates policy, discovery, scheduling, and observability. It should not reimplement GPU drivers or inference engines. Instead, it should communicate with supported runtimes through well-defined adapters.
+The control layer coordinates discovery, policy, scheduling, persistence, and observability. It should not reimplement GPU drivers or inference engines. It communicates with supported runtimes through adapters.
 
-Potential user-facing clients and integrations are candidates for evaluation, not confirmed dependencies.
+Potential user-facing applications and integrations remain candidates for evaluation, not confirmed dependencies.
 
 ## 1.4 Logical components
 
-The system is intended to be divided into the following logical components. They may initially run in one application process; the boundaries are logical and do not require a distributed deployment.
+The components may initially run in a single application process. The boundaries are logical and do not require a distributed deployment.
 
-| Component              | Responsibility                                           | Current status      |
-|------------------------|----------------------------------------------------------|---------------------|
-| System Discovery       | Detect hardware, drivers, memory, and available runtimes | Planned             |
-| Capability Registry    | Describe what each detected backend can do               | Planned             |
-| Hardware Adapters      | Expose vendor-specific device and runtime information    | Under investigation |
-| Workload Classifier    | Attach a category and execution requirements to a task   | Planned             |
-| Policy Engine          | Evaluate local/cloud permissions and spending limits     | Planned             |
-| Scheduler and Router   | Select, defer, or reject an execution path               | Planned             |
-| Local Runtime Adapters | Connect to local inference engines                       | Planned             |
-| Cloud Adapter          | Connect to an explicitly authorized cloud service        | Under evaluation    |
-| Desktop Guard          | Protect interactive responsiveness                       | Planned             |
-| Observability          | Record decisions, resource use, and diagnostics          | Planned             |
+| Component | Responsibility | Status |
+|---|---|---|
+| System Discovery | Detect operating system, hardware, drivers, and runtimes | Planned |
+| Capability Registry | Normalize detected and validated backend capabilities | Planned |
+| Hardware Adapters | Isolate vendor-specific discovery and interfaces | Under investigation |
+| Workload Classifier | Describe workload category, requirements, and priority | Planned |
+| Policy Engine | Enforce local/cloud permissions and spending rules | Planned |
+| Scheduler and Router | Select, defer, pause, resume, or reject workloads | Planned |
+| Local Runtime Adapters | Connect to local inference engines | Planned |
+| Cloud Adapter | Connect only to explicitly authorized providers | Under evaluation |
+| Desktop Guard | Protect interactive responsiveness | Planned |
+| Storage Manager | Persist configuration, state, and operational data | Planned |
+| Observability | Explain decisions and report execution information | Planned |
 
-### System Discovery
+### System Discovery and Capability Registry
 
-Discovery should collect the information needed to make routing decisions, such as:
+Discovery collects information such as operating system, kernel, CPU, system memory, GPU identity, driver availability, compute runtimes, device memory, and backend health where supported.
 
-- Operating system and kernel.
-- CPU and system memory.
-- GPU vendor, model, and device identity.
-- Driver and compute-runtime availability.
-- Available device memory and current utilization, where supported.
-- Runtime health and basic execution capability.
+Discovery must distinguish:
 
-Discovery should be read-only in its initial form. It must not silently install drivers, change kernel parameters, or alter system configuration.
+- **Detected:** the device or runtime is visible to the system.
+- **Available:** the relevant runtime appears installed and accessible.
+- **Validated:** a defined test has successfully exercised the capability.
 
-### Capability Registry
-
-Discovery results should be converted into a normalized capability description.
-
-A capability record may include:
-
-- Device identifier and vendor.
-- Supported runtime or backend.
-- Available memory and relevant limits.
-- Supported task or model formats, when known.
-- Health and availability state.
-- Evidence source and last successful validation.
-
-The registry must distinguish **detected**, **available**, and **validated** capabilities. Detecting a GPU does not prove that a usable inference backend is installed.
+Detection alone must never be treated as proof that a workload can execute.
 
 ### Hardware Adapters
 
-Vendor-specific detection and runtime communication should be isolated behind adapters.
+Vendor-specific detection and runtime communication should be isolated behind adapters. Initial areas of interest include AMD with `amdgpu` / ROCm and NVIDIA with its driver / CUDA stack. CPU execution may also be available through supported runtimes.
 
-Initial areas of interest:
-
-- AMD: `amdgpu` and ROCm.
-- NVIDIA: NVIDIA driver and CUDA.
-- Additional hardware backends may be considered later.
-
-An adapter should report capabilities and errors without making global policy decisions. The policy engine and scheduler remain responsible for deciding whether a workload may run.
+An adapter reports capabilities and errors. It does not make global permission or routing decisions.
 
 ### Workload Classifier
 
-Each task should have structured metadata, including:
+Each workload should carry structured metadata:
 
 - Workload category.
-- Required runtime or execution capabilities.
-- Approximate resource requirements, when available.
-- Interactive or background priority.
-- Whether remote processing is permitted by the task and user policy.
+- Required runtime and capabilities.
+- Approximate resource requirements, when known.
+- Foreground or background priority.
+- Data sensitivity and remote-processing constraints.
+- Whether remote execution is permitted by the task and user policy.
 
-Unknown or missing category metadata must not be treated as permission to use the cloud.
+Unknown category or missing metadata must not be interpreted as cloud permission.
 
 ### Policy Engine
 
-The policy engine is the authority for permission and spending decisions. It should evaluate:
-
-1.  Is local execution preferred or required?
-2.  Is cloud execution enabled by the user?
-3.  Is this workload category authorized for cloud processing?
-4.  Is the configured budget greater than zero?
-5.  Is the expected request cost within the remaining budget?
-6.  Is the selected provider allowed by the user’s policy?
-
-A denied policy decision must stop cloud dispatch. The scheduler may then use an eligible local route, queue the task, or return a clear explanation.
+The policy engine is the authority for authorization and spending decisions. It evaluates user settings, workload category, provider permissions, budget, estimated cost, and data restrictions before any cloud dispatch.
 
 ### Scheduler and Router
 
-The scheduler should select an execution path using:
+The scheduler chooses an eligible backend using workload requirements, validated capabilities, current resource availability, desktop protection rules, and policy decisions. It may select, defer, queue, pause, resume, or reject a workload.
 
-- Workload requirements.
-- Detected and validated backend capabilities.
-- Current resource availability.
-- Desktop protection rules.
-- User authorization and budget policy.
+### Runtime Adapters
 
-The first implementation should favor selecting a suitable backend for a task. It must not imply that different GPUs can transparently share VRAM or that cross-vendor model sharding is available.
-
-### Local Runtime Adapters
-
-Local runtime adapters provide a consistent interface to supported inference engines.
-
-Ollama and llama.cpp are candidates for evaluation. The exact adapter contract, supported versions, model formats, and runtime lifecycle behavior remain to be defined.
+Local runtime adapters provide a consistent interface to supported inference engines. Ollama and llama.cpp are candidates for evaluation; supported versions, model formats, and lifecycle contracts remain to be decided.
 
 ### Cloud Adapter
 
-The cloud adapter should be isolated from the core scheduler and invoked only after a positive policy decision.
-
-A provider abstraction or a routing layer such as LiteLLM may be evaluated. No cloud provider should be assumed to be enabled or configured by default.
+The cloud adapter is isolated from the core scheduler and may be invoked only after a positive policy decision. LiteLLM and provider-specific integrations may be evaluated, but none is assumed to be enabled by default.
 
 ### Desktop Guard
 
-The Desktop Guard is intended to protect interactive use. It should observe resource pressure and communicate with the scheduler to defer or limit background work.
+The Desktop Guard observes resource pressure and informs scheduling decisions. The first implementation should favor observation and workload scheduling over aggressive operating-system modifications.
 
-The exact Linux control mechanisms and thresholds remain open engineering decisions. The first version should favor safe observation and scheduling decisions over aggressive system changes.
+### Storage Manager and Observability
 
-### Observability
+The Storage Manager owns persistent configuration and state boundaries. Observability records decisions, workload status, backend selection, resource information, and errors while respecting privacy requirements.
 
-Observability should make the system’s behavior understandable without requiring users to inspect low-level logs manually.
+## 1.5 Workload lifecycle
 
-It should record, as appropriate:
+The intended lifecycle is:
 
-- Workload identifier and category.
-- Selected backend and device.
-- Routing decision and reason.
-- Execution status and duration.
-- Resource observations.
-- Estimated and actual cloud cost, when applicable.
-- Failures and recovery actions.
+1. An application submits a workload.
+2. OpenHybridAI validates the request and metadata.
+3. The classifier determines category, priority, and requirements.
+4. Discovery and the Capability Registry provide backend information.
+5. The Policy Engine evaluates local and remote permissions.
+6. The Scheduler checks suitable backends and resource availability.
+7. A suitable local backend is preferred.
+8. If local execution cannot proceed, the scheduler evaluates eligible alternatives.
+9. Cloud execution is considered only when explicitly authorized and all policy and budget checks pass.
+10. The system returns the result or a clear status, with relevant diagnostics.
 
-Sensitive prompt and payload logging should be minimized and must be governed by an explicit privacy policy.
-
-## 1.5 Workload execution lifecycle
-
-The intended execution sequence is:
-
-1.  An application submits a workload.
-2.  OpenHybridAI validates the request and its metadata.
-3.  The classifier identifies the workload category and requirements.
-4.  Discovery and the capability registry provide available backend information.
-5.  The policy engine evaluates local and cloud permissions.
-6.  The scheduler checks local capacity and desktop protection constraints.
-7.  A suitable local backend is selected when possible.
-8.  If local execution is unavailable or unsuitable, cloud eligibility is evaluated.
-9.  Cloud execution proceeds only if every required permission and budget check succeeds.
-10. The result, decision, and relevant diagnostics are returned.
-
-``` mermaid
+```mermaid
 flowchart TD
-    A["Workload received"] --> B["Validate request and category"]
-    B --> C["Discover eligible backends"]
-    C --> D["Evaluate user policy"]
-    D --> E{"Suitable local path?"}
-    E -->|Yes| F["Check desktop and resource limits"]
-    F --> G{"Can run locally now?"}
+    A["Workload received"] --> B["Validate request and metadata"]
+    B --> C["Classify workload"]
+    C --> D["Load capabilities and policy"]
+    D --> E{"Suitable local backend?"}
+    E -->|Yes| F["Check desktop and resource pressure"]
+    F --> G{"Can run now?"}
     G -->|Yes| H["Execute locally"]
-    G -->|No| I["Evaluate cloud eligibility"]
-    E -->|No| I
-    I --> J{"Cloud explicitly authorized?"}
-    J -->|No| K["Queue, defer, or explain failure"]
-    J -->|Yes| L{"Budget and provider checks pass?"}
-    L -->|No| K
-    L -->|Yes| M["Execute through cloud adapter"]
-    H --> N["Return result and diagnostics"]
-    M --> N
-    K --> O["Return status and reason"]
+    G -->|No| I["Queue or defer"]
+    E -->|No| J["Evaluate authorized alternatives"]
+    J --> K{"Cloud explicitly permitted?"}
+    K -->|No| L["Explain, queue, or cancel"]
+    K -->|Yes| M{"Budget and provider checks pass?"}
+    M -->|No| L
+    M -->|Yes| N["Execute through cloud adapter"]
+    H --> O["Return result and diagnostics"]
+    N --> O
+    I --> P["Re-evaluate when conditions change"]
 ```
 
-The diagram expresses the intended policy. The exact retry, queue, and timeout behavior must be defined during implementation.
+The exact retry, timeout, queue persistence, and cancellation behavior must be specified during implementation.
 
 ## 1.6 Hybrid and cloud authorization
 
-Cloud execution is a controlled capability, not an automatic fallback.
+Cloud is a controlled capability, not an automatic fallback.
 
-### Required authorization gates
-
-A cloud request should proceed only when all applicable conditions are true:
+A cloud request may proceed only when all applicable conditions are true:
 
 - Cloud use is enabled by the user.
 - The workload category is explicitly authorized.
 - The selected provider is allowed.
-- The configured budget permits the request.
+- The budget permits the request.
 - The expected cost can be evaluated.
-- The task’s data and execution requirements permit remote processing.
+- The task's data and execution requirements permit remote processing.
 
 ### Zero-budget behavior
 
-`R$ 0` is a hard prohibition on paid cloud execution. It must not be interpreted as an unlimited budget, a missing setting, or permission to use a free trial without the user’s approval.
+`R$ 0` is a hard prohibition on paid cloud execution. It must not be interpreted as an unlimited budget, a missing setting, or permission to use a free trial.
 
 ### Budget accounting
 
-The architecture should distinguish:
+The design should distinguish configured budget, estimated cost, reserved or committed cost where supported, actual reported cost, and remaining budget. Currency handling, billing reconciliation, and provider-specific pricing remain implementation decisions.
 
-- Configured budget.
-- Estimated request cost.
-- Reserved or committed cost, if supported.
-- Actual reported cost.
-- Remaining budget.
+### Denial and fallback
 
-The exact accounting model, currency handling, billing reconciliation, and provider-specific pricing behavior are implementation decisions still to be finalized.
+If cloud is denied, over budget, or cannot be priced reliably, it must not be dispatched. The system should explain the reason and offer an eligible local, queued, deferred, or cancelled outcome. A local failure must never silently authorize a paid cloud request.
 
-### Cloud failure
+## 1.7 Hardware and execution backends
 
-If a cloud request is denied, exceeds the budget, or cannot be priced reliably, it must not be dispatched. The system should explain the reason and offer an eligible local, queued, or cancelled outcome.
+OpenHybridAI targets heterogeneous workstations. Initial development and validation have considered a Linux workstation with AMD and NVIDIA GPUs.
 
-## 1.7 Hardware and GPU strategy
+The architecture treats each GPU and execution backend as an independent resource unless a specific shared-execution capability is implemented and validated.
 
-OpenHybridAI is intended to support heterogeneous workstations. Initial validation has focused on a Linux system with:
-
-- AMD Radeon RX 6800 using `amdgpu` / ROCm.
-- NVIDIA GeForce RTX 2060 using the NVIDIA Open Kernel Module `620.73.04` / CUDA.
-- Bazzite Linux as the reference test environment.
-
-The recorded validation included successful ROCm stress testing and CUDA VectorAdd and N-Body tests. AMD and NVIDIA workloads were also active during the same test session, with no noticeable desktop slowdown reported.
-
-### What this validation proves
-
-It provides initial evidence that both vendor stacks can execute workloads in the same workstation environment.
-
-### What it does not prove
-
-It does not prove:
+It does not assume:
 
 - Shared or pooled VRAM across devices.
-- Automatic model splitting across AMD and NVIDIA.
-- That one inference runtime can use both vendors interchangeably.
-- Compatibility with all GPU models, drivers, kernels, or distributions.
-- Long-duration thermal stability.
+- Automatic model splitting across vendors.
+- Interchangeability of AMD and NVIDIA runtimes.
+- Compatibility across all models, drivers, kernels, or distributions.
 
-### Thermal follow-up
+A workload is assigned to a backend only when that backend independently satisfies its requirements. The Capability Registry must retain the distinction between detected, available, and validated capabilities.
 
-The RX 6800 monitoring log recorded hotspot temperatures near **98 °C** and `THROTTLED` status under heavy activity. Further investigation and thermal validation are required before treating the observed configuration as a stable long-duration workload profile.
+## 1.8 Scheduling and desktop protection
 
-### Initial scheduling rule
-
-Until multi-GPU inference is separately implemented and validated, the scheduler should treat devices as distinct execution resources. A workload should be assigned to a backend that independently satisfies its requirements.
-
-## 1.8 Desktop protection and scheduling
-
-The workstation is both an AI execution environment and an interactive desktop. OpenHybridAI must account for both roles.
+The workstation is both an AI execution environment and an interactive desktop. Scheduling must protect the interactive experience.
 
 The intended priority order is:
 
-1.  Interactive desktop responsiveness.
-2.  User-requested foreground workloads.
-3.  Background workloads.
-4.  Opportunistic or queued workloads.
+1. Interactive desktop responsiveness.
+2. User-requested foreground workloads.
+3. Background workloads.
+4. Opportunistic or queued workloads.
 
-The scheduler should consider GPU utilization, device memory, system memory, CPU load, and backend health where reliable telemetry is available.
+The scheduler should consider, when reliable telemetry is available:
 
-Possible actions include:
+- GPU utilization and available device memory.
+- System memory pressure.
+- CPU load.
+- Backend availability and health.
+- Workload priority and resource requirements.
 
-- Defer a background workload.
-- Limit the number of concurrent tasks.
-- Pause or resume eligible background work.
-- Select another suitable local backend.
-- Ask the user before changing execution location.
-- Use cloud only when separately authorized and within budget.
+### Resource-pressure response
 
-The architecture does not yet prescribe a specific Linux resource-control implementation. Any future mechanism must be tested carefully and must not destabilize the operating system or GPU drivers.
+The intended response is graduated rather than all-or-nothing:
 
-## 1.9 Observability and diagnostics
+1. Observe resource pressure and identify affected workloads.
+2. Reduce concurrency or defer new background work.
+3. Reduce workload intensity where the runtime supports safe controls.
+4. Pause eligible background workloads when pressure remains high.
+5. Preserve foreground and interactive work wherever possible.
+6. Re-evaluate conditions periodically or after relevant state changes.
+7. Resume paused or deferred work gradually when resources are available.
 
-Diagnostics are a foundational part of the project, not an afterthought.
+The scheduler must not assume every runtime supports live throttling, pause, or resume. Each capability must be detected and validated. If a safe control is unavailable, the system should use a conservative alternative such as queueing or declining to start the workload.
 
-The system should make it possible to answer:
+The initial implementation should prefer safe scheduling decisions over aggressive host-level resource controls. Thresholds and exact control mechanisms remain to be defined and tested.
 
-- Which GPUs and runtimes were detected?
-- Which backends are actually usable?
-- Why was a workload assigned to a particular backend?
-- Why was a workload deferred or rejected?
-- Was cloud use considered, authorized, and charged?
-- Did a driver, runtime, memory, or thermal issue affect execution?
+## 1.9 Storage and persistence
 
-Logs should distinguish between detection, validation, execution
+Persistent data should be separated by purpose so that model assets and workload data do not become entangled with application configuration and operational state.
+
+The reference Linux development layout uses two separately mounted storage locations:
+
+| Location | Intended contents |
+|---|---|
+| `/var/mnt/openhybridai/` | Large AI assets and workload data, such as models, containers, datasets, workflows, outputs, cache, and temporary data |
+| `/var/mnt/openhybridai-data/` | Persistent application data, including configuration, databases, logs, state, and volumes |
+
+The persistent-data volume has the following initial directory groups:
+
+- `configs/`
+- `databases/`
+- `logs/`
+- `state/`
+- `volumes/`
+
+These paths describe the reference development environment, not mandatory paths for every installation. The application should use configurable storage locations and must not rely on fixed device names such as `/dev/sdb` or `/dev/sdc`.
+
+Storage requirements:
+
+- Keep configuration and state separate from replaceable model and cache data.
+- Make storage locations explicit and inspectable.
+- Avoid deleting or formatting user data automatically.
+- Validate mount availability and write permissions before using a configured location.
+- Handle unavailable volumes without silently redirecting large writes to the system disk.
+- Document backup and recovery behavior before introducing automatic cleanup.
+
+The exact directory ownership, retention policy, backup mechanism, and migration process remain implementation decisions.
+
+## 1.10 Observability and diagnostics
+
+Diagnostics should make it possible to answer:
+
+- Which devices and runtimes were detected?
+- Which backends are available and validated?
+- Why was a workload assigned, deferred, paused, resumed, or rejected?
+- Which policy authorized or denied cloud execution?
+- What resource information influenced a scheduling decision?
+- What errors occurred and what recovery action was taken?
+
+Logs should distinguish discovery, validation, scheduling, execution, and policy decisions. Sensitive prompts, payloads, credentials, and private user data must not be logged by default.
+
+## 1.11 Security and privacy
+
+Security and user control are mandatory architectural requirements.
+
+- Keep credentials out of source control and ordinary logs.
+- Store secrets using an appropriate protected mechanism.
+- Minimize collection and retention of personal data.
+- Do not transmit local user data to remote services without explicit authorization.
+- Apply workload-category and provider policy before cloud dispatch.
+- Do not treat a network failure or local runtime failure as consent to use cloud.
+- Validate inputs at component boundaries.
+- Prefer least privilege for processes and integrations.
+- Explain operations that affect the host system and obtain authorization before destructive or irreversible changes.
+
+The detailed threat model, secret-storage mechanism, and permission interface must be defined before production use.
+
+## 1.12 Deployment and operation
+
+The initial target is Linux workstations, with Bazzite serving as the current reference development environment. The architecture should avoid hard-coding assumptions that prevent support for other Linux distributions later.
+
+Deployment should be incremental:
+
+- Begin with read-only discovery and diagnostics.
+- Keep application data in configurable persistent locations.
+- Isolate runtime integrations behind adapters.
+- Avoid modifying drivers, kernel settings, or system services without explicit approval.
+- Provide clear installation, upgrade, and removal procedures before a public end-user release.
+
+The project is not yet declaring a stable installer or production deployment method.
+
+## 1.13 Failure handling
+
+Failures must be explicit, observable, and safe.
+
+Examples include:
+
+- A device is detected but its runtime is unavailable.
+- A runtime is installed but fails validation.
+- A backend becomes unavailable during execution.
+- Memory or system resources are insufficient.
+- A storage volume is missing or read-only.
+- A workload category is unknown.
+- Cloud permission is denied or budget is exhausted.
+- A provider's price cannot be determined reliably.
+
+The system should report the failure, preserve user data, and choose only an authorized recovery path. It may retry, queue, defer, cancel, or select another eligible local backend when the policy and workload permit. It must never silently switch to paid cloud execution.
+
+## 1.14 Implementation sequence
+
+The implementation should proceed in small, testable stages:
+
+1. **Repository and project foundation:** maintain clear documentation, contribution rules, and scope.
+2. **Read-only system discovery:** identify operating system, CPU, memory, GPUs, drivers, and runtimes.
+3. **Capability Registry:** normalize discovery results and validation evidence.
+4. **Local runtime proof of concept:** connect one selected local inference runtime through an adapter.
+5. **Workload contract and classification:** define task metadata, categories, priorities, and requirements.
+6. **Policy Engine:** implement local-first rules and explicit cloud authorization, with zero-budget protection.
+7. **Initial scheduler:** select eligible local backends and explain decisions.
+8. **Desktop protection:** add resource observation, queueing, deferral, and validated pause/resume controls.
+9. **Persistent state and observability:** make configuration, state, and execution decisions inspectable.
+10. **Optional cloud integration:** only after policy, pricing, and authorization controls are tested.
+11. **Compatibility expansion:** validate additional hardware, runtimes, and Linux environments.
+
+Each stage must have defined acceptance criteria and reproducible tests. The sequence may be adjusted when implementation evidence justifies it, without silently expanding the approved MVP.
+
+## 1.15 Open decisions
+
+The following decisions remain open and should be resolved when the relevant implementation stage is reached:
+
+- Which local inference runtime should be the first supported integration?
+- What is the initial workload-category taxonomy?
+- Which telemetry sources are reliable across supported Linux environments?
+- Which runtimes expose safe pause, resume, and resource-control capabilities?
+- What queue persistence and cancellation guarantees are required?
+- Which configuration and secret-storage mechanisms should be used?
+- Which cloud providers, if any, should be supported first?
+- How should budget reservation and provider billing reconciliation work?
+- What are the MVP acceptance criteria and supported hardware matrix?
+
+Do not introduce these decisions as settled until they are explicitly reviewed and approved.
+
+---
+
+# 2. Português
+
+## 2.1 Objetivo e escopo
+
+O OpenHybridAI pretende ser uma camada local-first de controle e orquestração de tarefas de IA em estações de trabalho pessoais. O objetivo é ajudar o usuário a identificar o hardware, reconhecer backends de execução utilizáveis, escolher onde as tarefas serão executadas e compreender os impactos sobre recursos e custos.
+
+O sistema considera ambientes heterogêneos, incluindo estações com GPUs AMD e NVIDIA. A execução local é o caminho preferencial. A execução em nuvem é opcional e deve permanecer sob controle explícito do usuário.
+
+A arquitetura separa decisões de políticas, escalonamento de tarefas, descoberta de hardware e runtimes de inferência. Essas divisões permitem evoluir os componentes sem vincular todo o projeto a um fabricante de GPU, mecanismo de inferência ou provedor de nuvem.
+
+### Escopo inicial
+
+- Descoberta somente de leitura do sistema e do hardware.
+- Identificação de drivers e runtimes de computação relevantes.
+- Descrição normalizada das capacidades dos backends.
+- Integração com runtimes de inferência locais.
+- Classificação de tarefas e avaliação de políticas.
+- Escalonamento e roteamento priorizando execução local.
+- Execução opcional em nuvem com autorização explícita.
+- Limites de gastos definidos pelo usuário.
+- Proteção da fluidez do desktop e gerenciamento de tarefas em segundo plano.
+- Persistência de configurações, estado e dados operacionais.
+- Diagnósticos e observabilidade das tarefas.
+
+### Fora do escopo e limitações
+
+A arquitetura inicial não presume:
+
+- Que a VRAM de GPUs diferentes possa ser combinada em um único pool de memória.
+- Que modelos possam ser divididos automaticamente entre GPUs AMD e NVIDIA.
+- Que todo modelo ou runtime seja compatível com qualquer dispositivo.
+- Que um dispositivo identificado seja automaticamente um backend de inferência utilizável.
+- Que a execução em nuvem esteja habilitada por padrão.
+- Que tecnologias candidatas já estejam integradas.
+- Que um teste em uma estação comprove compatibilidade universal.
+
+Essas capacidades exigem implementação separada e validação reproduzível antes de serem anunciadas como suportadas.
+
+## 2.2 Princípios de arquitetura
+
+### Execução local em primeiro lugar
+
+Priorizar um backend local adequado sempre que ele puder atender aos requisitos da tarefa.
+
+### Nuvem mediante autorização explícita
+
+A nuvem é uma rota opcional, não um fallback automático após falhas locais. Solicitações pagas exigem autorização explícita conforme a política do usuário.
+
+### Permissões por categoria de tarefa
+
+A permissão de nuvem é avaliada por categoria. A autorização para uma categoria não deve autorizar silenciosamente outra. Tarefas desconhecidas ou não classificadas não são elegíveis para roteamento automático à nuvem.
+
+### Gastos sob controle do usuário
+
+O usuário define o orçamento de nuvem. Um orçamento de `R$ 0` proíbe execução paga em nuvem. Se o custo de uma solicitação não puder ser estimado com confiabilidade suficiente, ela não deve ser enviada automaticamente.
+
+### Proteção dos recursos do desktop
+
+A fluidez do desktop interativo tem prioridade sobre tarefas de IA em segundo plano. As decisões de escalonamento devem considerar a pressão sobre os recursos e evitar tornar a estação de trabalho impraticável.
+
+### Independência de hardware e fabricantes
+
+Comportamentos específicos de fabricantes devem ficar atrás de adaptadores. A lógica central de políticas e escalonamento não deve depender diretamente de APIs exclusivas da AMD ou da NVIDIA.
+
+### Decisões observáveis
+
+O sistema deve explicar por que uma tarefa foi selecionada, adiada, pausada, rejeitada ou direcionada a determinado backend.
+
+### Operação segura e reversível
+
+A descoberta inicial é somente de leitura. Alterações que afetem o sistema hospedeiro exigem autorização explícita e explicação clara de seus impactos.
+
+## 2.3 Contexto do sistema
+
+O diagrama apresenta os limites pretendidos. É conceitual e não representa uma implementação concluída.
+
+```mermaid
+flowchart TB
+    USER["Usuário"]
+    CLIENTS["Aplicativos e interfaces de IA"]
+    CONTROL["Camada de controle OpenHybridAI"]
+    DISCOVERY["Descoberta do sistema"]
+    CAPABILITIES["Registro de capacidades"]
+    CLASSIFIER["Classificador de tarefas"]
+    POLICY["Mecanismo de políticas"]
+    SCHEDULER["Escalonador e roteador"]
+    LOCAL["Adaptadores de runtimes locais"]
+    HARDWARE["Backends AMD / NVIDIA / CPU"]
+    CLOUD["Adaptador opcional de nuvem"]
+    STORAGE["Configuração e estado"]
+    OBS["Observabilidade"]
+
+    USER --> CLIENTS
+    CLIENTS --> CONTROL
+    CONTROL --> DISCOVERY
+    DISCOVERY --> CAPABILITIES
+    CONTROL --> CLASSIFIER
+    CONTROL --> POLICY
+    CLASSIFIER --> POLICY
+    POLICY --> SCHEDULER
+    CAPABILITIES --> SCHEDULER
+    SCHEDULER --> LOCAL
+    LOCAL --> HARDWARE
+    SCHEDULER --> CLOUD
+    CONTROL --> STORAGE
+    CONTROL --> OBS
+    SCHEDULER --> OBS
+```
+
+A camada de controle coordena descoberta, políticas, escalonamento, persistência e observabilidade. Ela não deve reimplementar drivers de GPU ou mecanismos de inferência. A comunicação com runtimes suportados ocorre por meio de adaptadores.
+
+Aplicativos e integrações potenciais continuam sendo candidatos à avaliação, não dependências confirmadas.
+
+## 2.4 Componentes lógicos
+
+Os componentes podem inicialmente executar em um único processo. As divisões são lógicas e não exigem uma implantação distribuída.
+
+| Componente | Responsabilidade | Status |
+|---|---|---|
+| System Discovery | Identificar sistema operacional, hardware, drivers e runtimes | Planejado |
+| Capability Registry | Normalizar capacidades identificadas e validadas | Planejado |
+| Hardware Adapters | Isolar descoberta e interfaces específicas de fabricantes | Em investigação |
+| Workload Classifier | Descrever categoria, requisitos e prioridade da tarefa | Planejado |
+| Policy Engine | Aplicar permissões locais/nuvem e regras de gastos | Planejado |
+| Scheduler and Router | Selecionar, adiar, pausar, retomar ou rejeitar tarefas | Planejado |
+| Local Runtime Adapters | Conectar mecanismos locais de inferência | Planejado |
+| Cloud Adapter | Conectar somente provedores explicitamente autorizados | Em avaliação |
+| Desktop Guard | Proteger a fluidez do uso interativo | Planejado |
+| Storage Manager | Persistir configurações, estado e dados operacionais | Planejado |
+| Observability | Explicar decisões e apresentar informações de execução | Planejado |
+
+### System Discovery e Capability Registry
+
+A descoberta coleta informações como sistema operacional, kernel, CPU, memória do sistema, identidade das GPUs, disponibilidade de drivers, runtimes de computação, memória dos dispositivos e saúde dos backends, quando suportado.
+
+A descoberta deve distinguir:
+
+- **Identificado:** o dispositivo ou runtime está visível para o sistema.
+- **Disponível:** o runtime pertinente aparenta estar instalado e acessível.
+- **Validado:** um teste definido executou a capacidade com sucesso.
+
+A simples identificação nunca deve ser considerada prova de que uma tarefa pode ser executada.
+
+### Hardware Adapters
+
+A identificação específica de fabricantes e a comunicação com runtimes devem ficar isoladas em adaptadores. As áreas iniciais de interesse incluem AMD com `amdgpu` / ROCm e NVIDIA com sua pilha de driver / CUDA. A execução por CPU também poderá estar disponível por meio de runtimes compatíveis.
+
+O adaptador informa capacidades e erros. Ele não toma decisões globais de autorização ou roteamento.
+
+### Workload Classifier
+
+Cada tarefa deve possuir metadados estruturados:
+
+- Categoria da tarefa.
+- Runtime e capacidades necessários.
+- Requisitos aproximados de recursos, quando conhecidos.
+- Prioridade em primeiro plano ou segundo plano.
+- Sensibilidade dos dados e restrições de processamento remoto.
+- Permissão de execução remota definida pela tarefa e pela política do usuário.
+
+Categoria desconhecida ou metadados ausentes não significam permissão para usar a nuvem.
+
+### Policy Engine
+
+O mecanismo de políticas é a autoridade para decisões de autorização e gastos. Antes de qualquer envio à nuvem, ele avalia configurações do usuário, categoria da tarefa, permissões do provedor, orçamento, custo estimado e restrições dos dados.
+
+### Scheduler and Router
+
+O escalonador escolhe um backend elegível considerando requisitos da tarefa, capacidades validadas, disponibilidade atual de recursos, regras de proteção do desktop e decisões de política. Ele pode selecionar, adiar, enfileirar, pausar, retomar ou rejeitar uma tarefa.
+
+### Runtime Adapters
+
+Os adaptadores de runtimes locais oferecem uma interface consistente para mecanismos de inferência suportados. Ollama e llama.cpp são candidatos à avaliação; versões, formatos de modelos e contratos de ciclo de vida ainda serão definidos.
+
+### Cloud Adapter
+
+O adaptador de nuvem fica isolado do escalonador central e só pode ser chamado após uma decisão positiva de política. LiteLLM e integrações específicas de provedores podem ser avaliados, mas nenhum deles é considerado habilitado por padrão.
+
+### Desktop Guard
+
+O Desktop Guard observa a pressão sobre os recursos e informa as decisões de escalonamento. A primeira implementação deve priorizar observação e gerenciamento de tarefas em vez de modificações agressivas no sistema operacional.
+
+### Storage Manager e Observability
+
+O Storage Manager administra os limites de persistência de configurações e estado. A observabilidade registra decisões, status das tarefas, seleção de backends, informações de recursos e erros, respeitando os requisitos de privacidade.
+
+## 2.5 Ciclo de vida de uma tarefa
+
+O ciclo pretendido é:
+
+1. Um aplicativo envia uma tarefa.
+2. O OpenHybridAI valida a solicitação e seus metadados.
+3. O classificador determina categoria, prioridade e requisitos.
+4. A descoberta e o Capability Registry fornecem informações dos backends.
+5. O Policy Engine avalia permissões locais e remotas.
+6. O Scheduler verifica backends adequados e disponibilidade de recursos.
+7. Um backend local adequado tem preferência.
+8. Se a execução local não puder prosseguir, o escalonador avalia alternativas elegíveis.
+9. A nuvem só é considerada quando explicitamente autorizada e quando todas as verificações de política e orçamento são aprovadas.
+10. O sistema retorna o resultado ou um status claro, acompanhado dos diagnósticos pertinentes.
+
+```mermaid
+flowchart TD
+    A["Tarefa recebida"] --> B["Validar solicitação e metadados"]
+    B --> C["Classificar tarefa"]
+    C --> D["Consultar capacidades e políticas"]
+    D --> E{"Backend local adequado?"}
+    E -->|Sim| F["Verificar desktop e pressão de recursos"]
+    F --> G{"Pode executar agora?"}
+    G -->|Sim| H["Executar localmente"]
+    G -->|Não| I["Enfileirar ou adiar"]
+    E -->|Não| J["Avaliar alternativas autorizadas"]
+    J --> K{"Nuvem explicitamente permitida?"}
+    K -->|Não| L["Explicar, enfileirar ou cancelar"]
+    K -->|Sim| M{"Orçamento e provedor aprovados?"}
+    M -->|Não| L
+    M -->|Sim| N["Executar pelo adaptador de nuvem"]
+    H --> O["Retornar resultado e diagnósticos"]
+    N --> O
+    I --> P["Reavaliar quando as condições mudarem"]
+```
+
+O comportamento exato de novas tentativas, timeouts, persistência da fila e cancelamento deverá ser especificado durante a implementação.
+
+## 2.6 Autorização híbrida e uso da nuvem
+
+A nuvem é uma capacidade controlada, não um fallback automático.
+
+Uma solicitação à nuvem só poderá prosseguir quando todas as condições aplicáveis forem verdadeiras:
+
+- O uso da nuvem está habilitado pelo usuário.
+- A categoria da tarefa está explicitamente autorizada.
+- O provedor selecionado é permitido.
+- O orçamento permite a solicitação.
+- O custo esperado pode ser avaliado.
+- Os requisitos dos dados e da execução permitem processamento remoto.
+
+### Comportamento com orçamento zero
+
+`R$ 0` é uma proibição absoluta de execução paga em nuvem. Não deve ser interpretado como orçamento ilimitado, configuração ausente ou permissão para utilizar testes gratuitos.
+
+### Contabilização do orçamento
+
+O projeto deve distinguir orçamento configurado, custo estimado, custo reservado ou comprometido quando suportado, custo efetivamente informado e saldo restante. Tratamento de moedas, conciliação de cobrança e preços específicos de provedores continuam como decisões de implementação.
+
+### Negação e fallback
+
+Se a nuvem for negada, ultrapassar o orçamento ou não puder ser precificada com confiabilidade, a solicitação não deve ser enviada. O sistema deve explicar o motivo e oferecer um resultado local, enfileirado, adiado ou cancelado que seja elegível. Uma falha local nunca deve autorizar silenciosamente uma solicitação paga à nuvem.
+
+## 2.7 Hardware e backends de execução
+
+O OpenHybridAI pretende atender estações de trabalho heterogêneas. O desenvolvimento e a validação iniciais consideraram uma estação Linux com GPUs AMD e NVIDIA.
+
+A arquitetura trata cada GPU e backend de execução como um recurso independente, a menos que uma capacidade específica de execução compartilhada seja implementada e validada.
+
+Não se presume:
+
+- VRAM compartilhada ou agrupada entre dispositivos.
+- Divisão automática de modelos entre fabricantes.
+- Intercambiabilidade dos runtimes AMD e NVIDIA.
+- Compatibilidade com todos os modelos, drivers, kernels ou distribuições.
+
+Uma tarefa só será atribuída a um backend quando ele atender individualmente aos requisitos. O Capability Registry deve manter a distinção entre capacidades identificadas, disponíveis e validadas.
+
+## 2.8 Escalonamento e proteção do desktop
+
+A estação de trabalho é simultaneamente um ambiente de execução de IA e um desktop interativo. O escalonamento deve proteger a experiência interativa.
+
+A ordem de prioridade pretendida é:
+
+1. Fluidez do desktop interativo.
+2. Tarefas solicitadas pelo usuário em primeiro plano.
+3. Tarefas em segundo plano.
+4. Tarefas oportunistas ou enfileiradas.
+
+O escalonador deve considerar, quando houver telemetria confiável:
+
+- Utilização da GPU e memória disponível nos dispositivos.
+- Pressão sobre a memória do sistema.
+- Carga da CPU.
+- Disponibilidade e saúde dos backends.
+- Prioridade e requisitos de recursos da tarefa.
+
+### Resposta à pressão de recursos
+
+A resposta pretendida é gradual, não simplesmente ligar ou desligar tudo:
+
+1. Observar a pressão dos recursos e identificar as tarefas afetadas.
+2. Reduzir a concorrência ou adiar o início de novas tarefas em segundo plano.
+3. Reduzir a intensidade da tarefa quando o runtime oferecer controles seguros.
+4. Pausar tarefas elegíveis em segundo plano se a pressão persistir.
+5. Preservar, sempre que possível, tarefas em primeiro plano e a interação do usuário.
+6. Reavaliar as condições periodicamente ou após mudanças relevantes de estado.
+7. Retomar gradualmente tarefas pausadas ou adiadas quando houver recursos disponíveis.
+
+O escalonador não deve presumir que todo runtime oferece redução dinâmica de intensidade, pausa ou retomada. Cada capacidade deve ser identificada e validada. Se um controle seguro não estiver disponível, o sistema deverá adotar uma alternativa conservadora, como enfileirar a tarefa ou não iniciar sua execução.
+
+A implementação inicial deve priorizar decisões seguras de escalonamento em vez de controles agressivos no sistema hospedeiro. Limites e mecanismos exatos ainda serão definidos e testados.
+
+## 2.9 Armazenamento e persistência
+
+Os dados persistentes devem ser separados por finalidade para evitar que modelos e dados de tarefas fiquem misturados às configurações e ao estado operacional da aplicação.
+
+O ambiente de desenvolvimento Linux de referência utiliza dois locais de armazenamento montados separadamente:
+
+| Local | Conteúdo pretendido |
+|---|---|
+| `/var/mnt/openhybridai/` | Ativos grandes de IA e dados de tarefas, como modelos, containers, datasets, workflows, resultados, cache e dados temporários |
+| `/var/mnt/openhybridai-data/` | Dados persistentes da aplicação, incluindo configurações, bancos de dados, logs, estado e volumes |
+
+O volume de dados persistentes possui os seguintes grupos iniciais de diretórios:
+
+- `configs/`
+- `databases/`
+- `logs/`
+- `state/`
+- `volumes/`
+
+Esses caminhos descrevem o ambiente de desenvolvimento de referência, não caminhos obrigatórios para toda instalação. A aplicação deverá permitir locais configuráveis e não poderá depender de nomes fixos de dispositivos, como `/dev/sdb` ou `/dev/sdc`.
+
+Requisitos de armazenamento:
+
+- Manter configurações e estado separados de modelos e caches substituíveis.
+- Tornar os locais de armazenamento explícitos e verificáveis.
+- Não excluir ou formatar dados do usuário automaticamente.
+- Validar a disponibilidade da montagem e as permissões de escrita antes de usar um local configurado.
+- Tratar volumes indisponíveis sem redirecionar silenciosamente grandes gravações para o disco do sistema.
+- Documentar backup e recuperação antes de introduzir limpeza automática.
+
+Propriedade dos diretórios, retenção, mecanismo de backup e migração continuam como decisões de implementação.
+
+## 2.10 Observabilidade e diagnósticos
+
+Os diagnósticos devem permitir responder:
+
+- Quais dispositivos e runtimes foram identificados?
+- Quais backends estão disponíveis e validados?
+- Por que uma tarefa foi atribuída, adiada, pausada, retomada ou rejeitada?
+- Qual política autorizou ou negou a execução em nuvem?
+- Quais informações de recursos influenciaram a decisão de escalonamento?
+- Quais erros ocorreram e qual ação de recuperação foi tomada?
+
+Os logs devem distinguir descoberta, validação, escalonamento, execução e decisões de política. Prompts sensíveis, payloads, credenciais e dados privados do usuário não devem ser registrados por padrão.
+
+## 2.11 Segurança e privacidade
+
+Segurança e controle do usuário são requisitos arquiteturais obrigatórios.
+
+- Manter credenciais fora do controle de versão e de logs comuns.
+- Armazenar segredos por meio de mecanismo protegido apropriado.
+- Minimizar a coleta e a retenção de dados pessoais.
+- Não transmitir dados locais do usuário a serviços remotos sem autorização explícita.
+- Aplicar políticas de categoria e provedor antes de qualquer envio à nuvem.
+- Não tratar falha de rede ou de runtime local como consentimento para usar nuvem.
+- Validar entradas nos limites entre componentes.
+- Preferir privilégio mínimo para processos e integrações.
+- Explicar operações que afetem o sistema hospedeiro e obter autorização antes de alterações destrutivas ou irreversíveis.
+
+O modelo detalhado de ameaças, o mecanismo de armazenamento de segredos e a interface de permissões deverão ser definidos antes do uso em produção.
+
+## 2.12 Implantação e operação
+
+O alvo inicial são estações Linux, com Bazzite como ambiente de desenvolvimento de referência. A arquitetura deve evitar premissas fixas que impeçam suporte futuro a outras distribuições Linux.
+
+A implantação deverá ser incremental:
+
+- Começar pela descoberta e pelos diagnósticos somente de leitura.
+- Manter os dados da aplicação em locais persistentes configuráveis.
+- Isolar integrações de runtimes por meio de adaptadores.
+- Evitar modificar drivers, configurações do kernel ou serviços do sistema sem aprovação explícita.
+- Fornecer procedimentos claros de instalação, atualização e remoção antes de uma versão pública para usuários finais.
+
+O projeto ainda não declara um instalador estável ou método de implantação pronto para produção.
+
+## 2.13 Tratamento de falhas
+
+As falhas devem ser explícitas, observáveis e seguras.
+
+Exemplos:
+
+- Um dispositivo é identificado, mas seu runtime está indisponível.
+- Um runtime está instalado, mas falha na validação.
+- Um backend fica indisponível durante a execução.
+- A memória ou os recursos do sistema são insuficientes.
+- Um volume de armazenamento está ausente ou somente para leitura.
+- A categoria de uma tarefa é desconhecida.
+- A permissão de nuvem é negada ou o orçamento se esgota.
+- O preço de um provedor não pode ser determinado com confiabilidade.
+
+O sistema deve informar a falha, preservar os dados do usuário e escolher somente um caminho de recuperação autorizado. Poderá tentar novamente, enfileirar, adiar, cancelar ou selecionar outro backend local elegível quando a política e a tarefa permitirem. Nunca poderá mudar silenciosamente para execução paga em nuvem.
+
+## 2.14 Sequência de implementação
+
+A implementação deverá avançar em etapas pequenas e testáveis:
+
+1. **Fundação do projeto e repositório:** manter documentação, regras de contribuição e escopo claros.
+2. **Descoberta somente de leitura:** identificar sistema operacional, CPU, memória, GPUs, drivers e runtimes.
+3. **Capability Registry:** normalizar resultados de descoberta e evidências de validação.
+4. **Prova de conceito de runtime local:** conectar um runtime local selecionado por meio de adaptador.
+5. **Contrato e classificação de tarefas:** definir metadados, categorias, prioridades e requisitos.
+6. **Policy Engine:** implementar regras local-first e autorização explícita de nuvem, com proteção de orçamento zero.
+7. **Escalonador inicial:** selecionar backends locais elegíveis e explicar decisões.
+8. **Proteção do desktop:** adicionar observação de recursos, filas, adiamento e controles validados de pausa e retomada.
+9. **Estado persistente e observabilidade:** tornar configurações, estado e decisões de execução verificáveis.
+10. **Integração opcional com nuvem:** somente após testar políticas, preços e controles de autorização.
+11. **Expansão de compatibilidade:** validar hardware, runtimes e ambientes Linux adicionais.
+
+Cada etapa deverá possuir critérios de aceitação e testes reproduzíveis. A sequência poderá ser ajustada quando evidências de implementação justificarem, sem ampliar silenciosamente o MVP aprovado.
+
+## 2.15 Decisões em aberto
+
+As decisões a seguir continuam em aberto e deverão ser resolvidas quando a etapa de implementação correspondente for alcançada:
+
+- Qual runtime de inferência local será a primeira integração suportada?
+- Qual será a taxonomia inicial de categorias de tarefas?
+- Quais fontes de telemetria são confiáveis nos ambientes Linux suportados?
+- Quais runtimes oferecem capacidades seguras de pausa, retomada e controle de recursos?
+- Quais garantias de persistência de fila e cancelamento serão necessárias?
+- Quais mecanismos de configuração e armazenamento de segredos serão utilizados?
+- Quais provedores de nuvem, se houver, serão suportados primeiro?
+- Como funcionarão a reserva de orçamento e a conciliação de cobranças dos provedores?
+- Quais serão os critérios de aceitação do MVP e a matriz de hardware suportada?
+
+Essas decisões não devem ser tratadas como definitivas até serem revisadas e aprovadas explicitamente.
