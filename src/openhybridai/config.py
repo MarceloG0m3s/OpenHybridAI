@@ -24,7 +24,7 @@ def _normalize_routing(config):
     normalized = {}
     for name, address in mapping.items():
         if (name not in config["runtimes"] or not isinstance(address, str)
-                or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]", address)):
+                or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}[.][0-7]", address)):
             raise ValueError("Invalid runtime or PCI address in routing configuration.")
         normalized[name] = address.lower()
     if len(set(normalized.values())) != len(normalized):
