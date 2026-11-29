@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openhybridai"
+version = "0.1.0a0"
+description = "Local-first orchestration foundation for heterogeneous AI workstations"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "OpenHybridAI contributors" }]
+dependencies = []
+
+[project.scripts]
+openhybridai = "openhybridai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

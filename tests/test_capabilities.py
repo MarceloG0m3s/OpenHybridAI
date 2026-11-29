@@ -1,0 +1,43 @@
+import unittest
+
+from openhybridai.capabilities import CapabilityRegistry, CapabilityState
+from openhybridai.models import GPUInfo, SystemInfo
+
+
+class CapabilityTests(unittest.TestCase):
+    def setUp(self):
+        self.system = SystemInfo(
+            "Linux", "test", "x86_64", "Test CPU", 8, 1024,
+            [GPUInfo("AMD", "0000:03:00.0", "0x73bf", "amdgpu", "Test GPU")],
+            {"ollama": "/usr/bin/ollama", "rocminfo": "/usr/bin/rocminfo"},
+        )
+
+    def test_detected_gpu_is_not_automatically_validated(self):
+        registry = CapabilityRegistry.from_discovery(self.system)
+        states = {
+            item["name"]: item["state"]
+            for item in registry.to_dict()["capabilities"]
+        }
+        self.assertEqual(states["gpu:0000:03:00.0"], CapabilityState.DETECTED.value)
+        self.assertEqual(states["tool:rocminfo"], CapabilityState.AVAILABLE.value)
+
+    def test_ollama_requires_successful_inference_to_be_validated(self):
+        status = {"state": "available", "version": "0.1", "model_count": 1}
+        registry = CapabilityRegistry.from_discovery(self.system, status)
+        states = {
+            item["name"]: item["state"]
+            for item in registry.to_dict()["capabilities"]
+        }
+        self.assertEqual(states["runtime:ollama"], CapabilityState.AVAILABLE.value)
+        validated = CapabilityRegistry.from_discovery(
+            self.system, status, {"runtime:ollama"}
+        )
+        states = {
+            item["name"]: item["state"]
+            for item in validated.to_dict()["capabilities"]
+        }
+        self.assertEqual(states["runtime:ollama"], CapabilityState.VALIDATED.value)
+
+
+if __name__ == "__main__":
+    unittest.main()

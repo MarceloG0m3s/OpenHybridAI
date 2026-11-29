@@ -1,0 +1,103 @@
+"""Command-line entry point for the OpenHybridAI development preview."""
+
+import argparse
+import json
+import sys
+
+from . import __version__
+from .api import serve
+from .capabilities import CapabilityRegistry
+from .config import load_config
+from .discovery import discover_system
+from .runtime import OllamaClient, OllamaError
+from .state import StateStore
+from .storage import StoragePaths
+
+
+def _print_json(value):
+    print(json.dumps(value, indent=2, ensure_ascii=False))
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="openhybridai",
+        description="Local-first AI workstation diagnostics and orchestration.",
+    )
+    parser.add_argument("--version", action="version", version=f"OpenHybridAI {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="Run read-only workstation diagnostics.")
+    storage = commands.add_parser("storage", help="Inspect storage configuration.")
+    storage.add_subparsers(dest="storage_command", required=True).add_parser(
+        "status", help="Show configured paths without changing disks."
+    )
+    ollama = commands.add_parser("ollama", help="Manage the local Ollama adapter.")
+    ollama_commands = ollama.add_subparsers(dest="ollama_command", required=True)
+    ollama_commands.add_parser("status", help="Check local Ollama API availability.")
+    ollama_commands.add_parser("models", help="List locally available Ollama models.")
+    run = ollama_commands.add_parser("run", help="Run one local inference request.")
+    run.add_argument("--model", required=True)
+    run.add_argument("--prompt", required=True)
+    server = commands.add_parser("serve", help="Start the loopback-only local API.")
+    server.add_argument("--port", type=int, default=8765)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    paths = StoragePaths.from_environment()
+    config = load_config(paths)
+    try:
+        if args.command == "doctor":
+            system = discover_system()
+            try:
+                ollama = OllamaClient(config["ollama"]["base_url"]).status()
+            except (OllamaError, ValueError) as exc:
+                ollama = {"state": "unavailable", "error": str(exc)}
+            database = paths.state_dir / "openhybridai.sqlite3"
+            validated = (
+                StateStore(database).validated_backends() if database.exists() else set()
+            )
+            registry = CapabilityRegistry.from_discovery(system, ollama, validated)
+            _print_json({
+                "version": __version__,
+                "system": system.to_dict(),
+                "ollama": ollama,
+                "capability_registry": registry.to_dict(),
+                "storage": paths.status(),
+                "execution": {"mode": "local-only", "cloud_enabled": False},
+            })
+            return 0
+        if args.command == "storage":
+            _print_json(paths.status())
+            return 0
+        if args.command == "ollama":
+            client = OllamaClient(config["ollama"]["base_url"])
+            if args.ollama_command == "status":
+                _print_json(client.status())
+                return 0
+            if args.ollama_command == "models":
+                _print_json(client.status()["models"])
+                return 0
+            if args.ollama_command == "run":
+                answer = client.generate(args.model, args.prompt)
+                StateStore(paths.state_dir / "openhybridai.sqlite3").record_event(
+                    "backend_validation", "completed",
+                    details={
+                        "backend": "runtime:ollama",
+                        "evidence": "successful local inference",
+                        "model": args.model,
+                    },
+                )
+                print(answer)
+                return 0
+        if args.command == "serve":
+            serve(args.port)
+            return 0
+    except (OllamaError, ValueError, OSError) as exc:
+        print(f"OpenHybridAI: {exc}", file=sys.stderr)
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,35 @@
+"""JSON configuration loader with safe local-only defaults."""
+
+import json
+import os
+
+from .storage import StoragePaths
+
+DEFAULT_CONFIG = {
+    "execution": {"mode": "local-only", "cloud_enabled": False},
+    "ollama": {"base_url": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")},
+}
+
+
+def load_config(paths=None):
+    storage = paths or StoragePaths.from_environment()
+    config_path = storage.config_dir / "config.json"
+    if not config_path.exists():
+        return json.loads(json.dumps(DEFAULT_CONFIG))
+    try:
+        loaded = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Cannot read configuration file: {config_path}") from exc
+    if not isinstance(loaded, dict):
+        raise ValueError("Configuration root must be a JSON object.")
+    merged = json.loads(json.dumps(DEFAULT_CONFIG))
+    for section, values in loaded.items():
+        if section in {"execution", "ollama"} and not isinstance(values, dict):
+            raise ValueError(f"Configuration section '{section}' must be an object.")
+        if isinstance(values, dict) and isinstance(merged.get(section), dict):
+            merged[section].update(values)
+        else:
+            merged[section] = values
+    merged["execution"]["mode"] = "local-only"
+    merged["execution"]["cloud_enabled"] = False
+    return merged

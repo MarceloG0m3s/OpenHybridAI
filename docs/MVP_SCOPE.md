@@ -1,0 +1,114 @@
+# OpenHybridAI MVP Scope / Escopo do MVP
+
+**Release target / Versão-alvo:** 0.1.0-alpha  
+**Status / Estado:** Approved scope; implementation in progress / Escopo aprovado; implementação em andamento
+
+---
+
+# English
+
+## 1. MVP objective
+
+Deliver the smallest usable local-first foundation for a Linux AI workstation. The first release must discover the host without changing it, report backend capability states honestly, execute inference through a local runtime, and expose inspectable operational status.
+
+## 2. Included scope
+
+- Read-only discovery of operating system, CPU, memory, GPUs, drivers, and relevant runtime tools.
+- Capability reporting that distinguishes detected, available, and validated states.
+- One local inference runtime adapter, initially Ollama, subject to validation on the reference workstation.
+- Workload metadata and conservative foreground/background prioritization.
+- A local-only execution policy. Cloud execution is disabled and unsupported in this MVP.
+- A loopback-only local HTTP API and command-line interface.
+- Persistent application configuration, SQLite operational events, and inspectable diagnostics.
+- Configurable application state and AI asset locations.
+
+## 3. Explicit non-goals
+
+- Cloud providers, paid execution, or automatic remote fallback.
+- Remote access or network exposure of the local API.
+- Shared VRAM, automatic model sharding, or cooperative execution across AMD and NVIDIA GPUs.
+- Automatic driver installation, kernel changes, overclocking, formatting, partitioning, or destructive storage operations.
+- A graphical interface, agent automation, ComfyUI, Whisper, n8n, or other optional integrations.
+- Claims of hardware compatibility without reproducible validation.
+
+## 4. Storage and optional external disk
+
+The application must not depend on a particular disk device name or require a dedicated backup disk to build, run, or test the MVP.
+
+Default paths use per-user Linux directories. Configuration, persistent state, and AI assets must be configurable independently. If a separate data volume is added later, its mount and target paths can be configured without changing the application architecture.
+
+The MVP does not implement backup or restore automation. A dedicated backup disk can be introduced at any stage as a separate optional backup target, but that will require a later, explicit backup/restore implementation and validation. The application must never format a disk, repartition storage, or move user data automatically. The absence of that disk does not block MVP development.
+
+## 5. Acceptance criteria
+
+- Diagnostics run without elevated privileges and do not modify the host.
+- GPU discovery reports vendor, PCI identity, and driver when available.
+- A detected device is not automatically labelled as a validated inference backend.
+- Ollama availability is distinguished from successful inference validation.
+- Local inference can be requested explicitly through the CLI or loopback API.
+- Cloud execution is rejected by policy, including when a caller requests a remote provider.
+- The API binds only to 127.0.0.1.
+- Persistent events contain operational metadata, not prompts or generated response bodies.
+- Foreground tasks are ordered ahead of background tasks in the scheduler.
+- Storage paths can be changed without depending on /dev/sdX names.
+- Unit tests and CI pass on the supported Python versions.
+- Known limitations and the reference hardware/software validation results are documented.
+
+## 6. Delivery approach
+
+Implement in small pull requests. Each pull request must include focused tests and must not be merged without project-owner approval. A passing unit-test suite does not replace validation on the reference Bazzite workstation.
+
+---
+
+# Português
+
+## 1. Objetivo do MVP
+
+Entregar a menor base utilizável local-first para uma estação Linux voltada à IA. A primeira versão deverá identificar o sistema sem modificá-lo, informar honestamente os estados das capacidades dos backends, executar inferência por meio de um runtime local e disponibilizar status operacional verificável.
+
+## 2. Escopo incluído
+
+- Descoberta somente de leitura do sistema operacional, CPU, memória, GPUs, drivers e ferramentas de runtime relevantes.
+- Relato de capacidades diferenciando os estados identificado, disponível e validado.
+- Um adaptador de runtime de inferência local, inicialmente Ollama, sujeito à validação na estação de referência.
+- Metadados de tarefas e priorização conservadora entre primeiro plano e segundo plano.
+- Política de execução exclusivamente local. A execução em nuvem permanece desabilitada e não suportada neste MVP.
+- API HTTP local, limitada ao loopback, e interface de linha de comando.
+- Configuração persistente, eventos operacionais em SQLite e diagnósticos verificáveis.
+- Locais configuráveis para estado da aplicação e ativos de IA.
+
+## 3. Fora do escopo explícito
+
+- Provedores de nuvem, execução paga ou fallback remoto automático.
+- Acesso remoto ou exposição da API local à rede.
+- VRAM compartilhada, divisão automática de modelos ou execução cooperativa entre GPUs AMD e NVIDIA.
+- Instalação automática de drivers, alterações no kernel, overclock, formatação, particionamento ou operações destrutivas de armazenamento.
+- Interface gráfica, automação de agentes, ComfyUI, Whisper, n8n ou outras integrações opcionais.
+- Declarações de compatibilidade de hardware sem validação reproduzível.
+
+## 4. Armazenamento e disco externo opcional
+
+A aplicação não poderá depender do nome de um dispositivo de armazenamento específico nem exigir um HD dedicado para backup para desenvolver, executar ou testar o MVP.
+
+Os caminhos padrão utilizarão diretórios Linux do próprio usuário. Configuração, estado persistente e ativos de IA deverão permitir destinos configuráveis de forma independente. Se um volume de dados separado for adicionado posteriormente, seus pontos de montagem e caminhos de destino poderão ser configurados sem alterar a arquitetura da aplicação.
+
+O MVP não implementa automação de backup ou restauração. Um HD dedicado para backup poderá ser integrado em qualquer etapa como destino opcional, mas isso exigirá uma implementação e validação específicas de backup/restauração em uma etapa posterior. A aplicação nunca deverá formatar discos, reparticionar armazenamento ou mover dados do usuário automaticamente. A ausência desse HD não bloqueia o desenvolvimento do MVP.
+
+## 5. Critérios de aceitação
+
+- Os diagnósticos executam sem privilégios elevados e não modificam o sistema.
+- A descoberta de GPUs informa fabricante, identidade PCI e driver quando disponíveis.
+- Um dispositivo identificado não é automaticamente classificado como backend de inferência validado.
+- A disponibilidade do Ollama é diferenciada da validação por inferência bem-sucedida.
+- A inferência local pode ser solicitada explicitamente pela CLI ou pela API limitada ao loopback.
+- A política rejeita execução em nuvem, inclusive quando um solicitante pede um provedor remoto.
+- A API escuta somente em 127.0.0.1.
+- Os eventos persistidos contêm metadados operacionais, não prompts nem conteúdo das respostas geradas.
+- Tarefas em primeiro plano são ordenadas antes das tarefas em segundo plano no escalonador.
+- Os caminhos de armazenamento podem ser alterados sem depender de nomes como /dev/sdX.
+- Os testes unitários e o CI passam nas versões de Python suportadas.
+- As limitações conhecidas e os resultados de validação do hardware e software de referência estão documentados.
+
+## 6. Estratégia de entrega
+
+Implementar em pull requests pequenos. Cada pull request deverá incluir testes focados e não poderá ser integrado sem aprovação do responsável pelo projeto. A aprovação dos testes unitários não substitui a validação na estação Bazzite de referência.

@@ -98,7 +98,7 @@ A phase status applies only to the scope described in that phase. Initial hardwa
 **Exit criteria:**
 - Core project documents are present, internally consistent, and reviewed.
 - Contributors can follow the documented branch and pull-request workflow.
-- The MVP scope and acceptance criteria are explicitly reviewed and approved.
+- The MVP scope and acceptance criteria have been reviewed and approved by the project owner.
 
 ### Phase 02 — Storage and container foundation
 
@@ -436,7 +436,7 @@ O status de uma fase se aplica somente ao escopo descrito nela. A validação in
 **Critérios de conclusão:**
 - Os documentos centrais do projeto estão presentes, coerentes entre si e revisados.
 - Os colaboradores conseguem seguir o fluxo documentado de branches e pull requests.
-- O escopo e os critérios de aceitação do MVP foram explicitamente revisados e aprovados.
+- O escopo e os critérios de aceitação do MVP foram revisados e aprovados pelo responsável pelo projeto.
 
 ### Fase 02 — Fundação de armazenamento e containers
 
