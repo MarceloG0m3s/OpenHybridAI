@@ -5,6 +5,7 @@ import os
 import re
 
 from .storage import StoragePaths
+from .desktop_guard import normalize_guard
 from .runtime import OllamaClient, OllamaError
 
 DEFAULT_CONFIG = {
@@ -30,6 +31,8 @@ def _normalize_routing(config):
     if len(set(normalized.values())) != len(normalized):
         raise ValueError("Automatic routing requires distinct GPU PCI addresses.")
     config["routing"] = {"gpu_pci_addresses": normalized}
+    config["desktop_guard"] = normalize_guard(
+        config.get("desktop_guard", {}), normalized, config["runtimes"])
     return config
 
 
