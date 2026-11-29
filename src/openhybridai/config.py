@@ -19,6 +19,8 @@ def _normalize_ollama(config):
     if "runtimes" not in section:
         if "default_runtime" in section:
             raise ValueError("Default runtime requires a named runtime mapping.")
+        if not isinstance(section["base_url"], str):
+            raise ValueError("Ollama base_url must be a local endpoint string.")
         client = OllamaClient(section["base_url"], allowed_models=section["allowed_models"])
         config["runtimes"] = {"default": {
             "base_url": client.base_url, "allowed_models": list(section["allowed_models"])}}

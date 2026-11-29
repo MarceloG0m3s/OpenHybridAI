@@ -111,7 +111,7 @@ def make_server(port=8765):
                 self._send_json(200, {"default_runtime": config["default_runtime"],
                                       "runtimes": probe_runtimes(config)})
             elif route == "/v1/runtimes/ollama" or route.startswith("/v1/runtimes/ollama/"):
-                name = None if route == "/v1/runtimes/ollama" else route.split("/")[-1]
+                name = None if route == "/v1/runtimes/ollama" else route.removeprefix("/v1/runtimes/ollama/")
                 try:
                     selected, settings = select_runtime(config, name)
                 except ValueError:

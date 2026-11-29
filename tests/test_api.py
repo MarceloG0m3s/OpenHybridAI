@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from openhybridai.api import make_server
+from openhybridai.runtime import OllamaError
 from openhybridai.storage import StoragePaths
 
 
@@ -81,3 +82,25 @@ class LocalAPITests(unittest.TestCase):
             for name in ("missing", "http://example.com", None, []):
                 self.assertEqual(self.request({"runtime": name, "model": "test:tag", "prompt": "hi"}), 400)
             client.assert_not_called()
+
+
+    def test_unavailable_runtime_does_not_fall_back(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.generate.side_effect = OllamaError("unavailable")
+            self.assertEqual(self.request({"runtime": "amd", "model": "amd:tag", "prompt": "hi"}), 503)
+            client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
+
+    def test_named_status_route(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.status.return_value = {"state": "available"}
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+            try:
+                conn.request("GET", "/v1/runtimes/ollama/amd")
+                with conn.getresponse() as response:
+                    self.assertEqual(response.status, 200)
+                    result = json.loads(response.read())
+                self.assertEqual(result["runtime"], "amd")
+                self.assertEqual(result["base_url"], "http://127.0.0.1:11435")
+                client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
+            finally:
+                conn.close()
