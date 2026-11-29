@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from openhybridai.cli import main
-from openhybridai.resources import collect_resources, _cpu_percent, _nvidia_metrics, _pci_address
+from openhybridai.resources import collect_resources, _cpu_percent, _cpu_counters, _nvidia_metrics, _pci_address
 
 
 class ResourceTests(unittest.TestCase):
@@ -109,3 +109,25 @@ class ResourceTests(unittest.TestCase):
         with patch("openhybridai.cli.collect_resources") as collect, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["resources", "watch", "--samples", "301"]), 1)
             collect.assert_not_called()
+
+
+    def test_cpu_parser_excludes_guest_counters(self):
+        (self.proc / "stat").write_text("cpu 100 10 30 200 20 3 4 5 50 2\n")
+        self.assertEqual(_cpu_counters(self.proc), (372, 220))
+        (self.proc / "stat").write_text("cpu 100 broken 30 200\n")
+        self.assertIsNone(_cpu_counters(self.proc))
+
+    def test_amd_power_input_fallback_and_zero_readings(self):
+        amd = self.device("0000:2d:00.0", "0x1002", "amdgpu")
+        (amd / "gpu_busy_percent").write_text("0")
+        sensor = amd / "hwmon/hwmon1"
+        sensor.mkdir(parents=True)
+        (sensor / "name").write_text("amdgpu")
+        (sensor / "power1_input").write_text("29000000")
+        with patch("openhybridai.resources.time.sleep"):
+            snapshot = collect_resources(proc_root=self.proc, sys_root=self.sys)
+        gpu = snapshot["gpus"][0]
+        self.assertEqual(gpu["utilization_percent"], 0)
+        self.assertEqual(gpu["power_w"], 29)
+        self.assertEqual(gpu["power_source"], "power1_input")
+        self.assertIsNone(gpu["power_limit_w"])

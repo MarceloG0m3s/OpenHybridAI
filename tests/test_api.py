@@ -104,3 +104,16 @@ class LocalAPITests(unittest.TestCase):
                 client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
             finally:
                 conn.close()
+
+
+    def test_resources_endpoint(self):
+        with patch("openhybridai.api.collect_resources", return_value={"gpus": []}) as collect:
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+            try:
+                conn.request("GET", "/v1/resources")
+                with conn.getresponse() as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read()), {"gpus": []})
+                collect.assert_called_once_with()
+            finally:
+                conn.close()
