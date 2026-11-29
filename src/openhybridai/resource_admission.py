@@ -1,0 +1,155 @@
+"""Experimental per-process runtime admission and conservative memory budgets."""
+
+import threading
+import time
+import uuid
+
+from .desktop_guard import _valid
+from .scheduler import _PRIORITY, valid_priority
+
+_MIB = 1024 * 1024
+
+
+def normalize_concurrency(section, config):
+    if not isinstance(section, dict) or set(section) - {"enabled", "runtime_budgets"}:
+        raise ValueError("Invalid concurrency configuration.")
+    enabled = section.get("enabled", False)
+    budgets = section.get("runtime_budgets", {})
+    if type(enabled) is not bool or not isinstance(budgets, dict):
+        raise ValueError("Invalid concurrency settings.")
+    for name, budget in budgets.items():
+        if (name not in config["runtimes"] or not isinstance(budget, dict)
+                or set(budget) != {"ram_mib", "vram_mib"}
+                or any(type(v) is not int or not 1 <= v <= 1048576
+                       for v in budget.values())):
+            raise ValueError("Each runtime budget requires positive integer RAM and VRAM MiB.")
+    if enabled:
+        guard = config["desktop_guard"]
+        if not guard["enabled"] or not guard["adaptive_enabled"]:
+            raise ValueError("Concurrent admission requires adaptive Desktop Guard.")
+        if len(config["runtimes"]) < 2 or set(budgets) != set(config["runtimes"]):
+            raise ValueError("Concurrent admission requires budgets for every runtime and at least two runtimes.")
+        mappings = config["routing"]["gpu_pci_addresses"]
+        if set(mappings) != set(budgets) or len(set(mappings.values())) != len(mappings):
+            raise ValueError("Concurrent admission requires distinct explicit GPU mappings.")
+    return {"enabled": enabled, "runtime_budgets": {name: dict(b) for name, b in budgets.items()}}
+
+
+class ResourceAdmission:
+    """At most two distinct explicit runtimes; auto requests are exclusive.
+
+    Strict priority/FIFO queue head ordering may leave a slot idle. Reservations
+    are advisory accounting, never OS or GPU allocations.
+    """
+
+    def __init__(self, config, max_pending=4, wait_seconds=30):
+        if max_pending < 2 or not 0 < wait_seconds <= 60:
+            raise ValueError("Invalid admission limits.")
+        self.budgets = config["concurrency"]["runtime_budgets"]
+        self.guard = config["desktop_guard"]
+        self.max_pending = max_pending
+        self.wait_seconds = wait_seconds
+        self._condition = threading.Condition()
+        self._active = {}
+        self._queue = []
+        self._sequence = 0
+        self._uncertain = False
+
+    def _eligible(self, slot):
+        return (not self._uncertain and len(self._active) < 2
+                and slot not in self._active and None not in self._active
+                and (slot is not None or not self._active))
+
+    def acquire(self, priority, slot):
+        if not valid_priority(priority) or (slot is not None and slot not in self.budgets):
+            raise ValueError("Invalid admission request.")
+        with self._condition:
+            if self._uncertain:
+                return False
+            if not self._queue and self._eligible(slot):
+                self._active[slot] = None
+                return True
+            limit = self.max_pending if priority == "foreground" else self.max_pending - 1
+            if len(self._queue) >= limit:
+                return False
+            ticket = (_PRIORITY[priority], self._sequence, uuid.uuid4().hex, slot)
+            self._sequence += 1
+            self._queue.append(ticket)
+            deadline = time.monotonic() + self.wait_seconds
+            try:
+                while not self._uncertain:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return False
+                    if min(self._queue) == ticket and self._eligible(slot):
+                        self._active[slot] = None
+                        return True
+                    self._condition.wait(remaining)
+                return False
+            finally:
+                self._queue.remove(ticket)
+                self._condition.notify_all()
+
+    def reserve(self, slot, runtime, metrics):
+        """Atomically account for declared budgets against fresh guard readings."""
+        with self._condition:
+            if slot not in self._active or self._active[slot] is not None:
+                raise RuntimeError("Invalid reservation lifecycle.")
+            if runtime not in self.budgets or (slot is not None and runtime != slot):
+                raise ValueError("Reservation runtime does not match admission.")
+            budget = self.budgets[runtime]
+            ram = sum(b["ram_mib"] for b in self._active.values() if b is not None)
+            needed_ram = self.guard["min_available_ram_mib"] + ram + budget["ram_mib"]
+            needed_vram = self.guard["min_free_vram_mib"] + budget["vram_mib"]
+            memory = metrics.get("memory", {})
+            gpu = metrics.get("target_gpu", {})
+            available, total = memory.get("available_bytes"), memory.get("total_bytes")
+            used, vram_total = gpu.get("vram_used_bytes"), gpu.get("vram_total_bytes")
+            reasons = []
+            if self._uncertain:
+                reasons.append("execution_state_uncertain")
+            if not (_valid(total, 1) and _valid(available, 0, total)):
+                reasons.append("reservation_ram_unknown")
+            elif available < needed_ram * _MIB:
+                reasons.append("reservation_ram_low")
+            if (gpu.get("status") not in ("available", "partial")
+                    or not (_valid(vram_total, 1) and _valid(used, 0, vram_total))):
+                reasons.append("reservation_vram_unknown")
+            elif vram_total - used < needed_vram * _MIB:
+                reasons.append("reservation_vram_low")
+            audit = {"runtime": runtime, "ram_mib": budget["ram_mib"],
+                     "vram_mib": budget["vram_mib"], "other_reserved_ram_mib": ram,
+                     "required_available_ram_mib": needed_ram,
+                     "required_free_vram_mib": needed_vram,
+                     "available_ram_bytes": available if _valid(available) else None,
+                     "free_vram_bytes": vram_total - used
+                     if _valid(vram_total, 1) and _valid(used, 0, vram_total) else None,
+                     "reasons": reasons}
+            if not reasons:
+                reservation_id = uuid.uuid4().hex
+                audit["reservation_id"] = reservation_id
+                self._active[slot] = {"runtime": runtime, **budget, "reservation_id": reservation_id}
+            return reasons, audit
+
+    def mark_uncertain(self):
+        with self._condition:
+            self._uncertain = True
+            self._condition.notify_all()
+
+    def release(self, slot):
+        with self._condition:
+            if slot not in self._active:
+                raise RuntimeError("No active admission for runtime.")
+            reservation = self._active.pop(slot)
+            self._condition.notify_all()
+            return reservation
+
+    def snapshot(self):
+        with self._condition:
+            return {"active": len(self._active), "pending": len(self._queue),
+                    "max_active": 2, "max_pending": self.max_pending,
+                    "wait_seconds": self.wait_seconds, "parallel_enabled": True,
+                    "execution_state_uncertain": self._uncertain,
+                    "active_runtimes": sorted(s for s in self._active if s is not None),
+                    "auto_exclusive_active": None in self._active,
+                    "reservations": [dict(b) for b in self._active.values() if b is not None]}

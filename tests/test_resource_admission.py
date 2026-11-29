@@ -1,0 +1,265 @@
+import http.client
+import json
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from openhybridai.api import make_server
+from openhybridai.resource_admission import ResourceAdmission, normalize_concurrency
+from openhybridai.runtime import OllamaError
+from openhybridai.state import StateStore
+from openhybridai.storage import StoragePaths
+
+MIB = 1024 * 1024
+MAPPING = {"nvidia": "0000:04:00.0", "amd": "0000:2d:00.0"}
+BUDGETS = {name: {"ram_mib": 1024, "vram_mib": 2048} for name in MAPPING}
+SECTION = {"enabled": True, "runtime_budgets": BUDGETS}
+GUARD = {"enabled": True, "adaptive_enabled": True,
+         "desktop_gpu_pci_address": MAPPING["amd"]}
+
+
+def config():
+    return {"runtimes": MAPPING, "routing": {"gpu_pci_addresses": MAPPING},
+            "desktop_guard": {**GUARD, "min_available_ram_mib": 2048,
+                              "min_free_vram_mib": 512},
+            "concurrency": SECTION}
+
+
+def metrics(ram=8192, vram=6144):
+    return {"memory": {"total_bytes": 16384 * MIB, "available_bytes": ram * MIB},
+            "target_gpu": {"status": "partial", "vram_total_bytes": 8192 * MIB,
+                           "vram_used_bytes": (8192 - vram) * MIB}}
+
+
+def snapshot(ram=8192):
+    return {"memory": {**metrics(ram)["memory"], "swap_total_bytes": 0, "swap_used_bytes": 0},
+            "cpu": {"utilization_percent": 5},
+            "gpus": [{"pci_address": address, "status": "partial",
+                      "temperature_c": 50, "utilization_percent": 0,
+                      "vram_total_bytes": 8192 * MIB, "vram_used_bytes": 1024 * MIB}
+                     for address in MAPPING.values()]}
+
+
+class ResourceAdmissionTests(unittest.TestCase):
+    def setUp(self):
+        self.a = ResourceAdmission(config(), wait_seconds=0.1)
+
+    def test_configuration_opt_in_and_invalid(self):
+        self.assertFalse(normalize_concurrency({}, config())["enabled"])
+        self.assertEqual(normalize_concurrency(SECTION, config()), SECTION)
+        for section in ({"enabled": 1}, {"enabled": True},
+                        {"enabled": True, "runtime_budgets": {"nvidia": BUDGETS["nvidia"]}},
+                        {"runtime_budgets": {"nvidia": {"ram_mib": True, "vram_mib": 1}}},
+                        {"unknown": 1}):
+            with self.subTest(section=section), self.assertRaises(ValueError):
+                normalize_concurrency(section, config())
+        bad = config()
+        bad["desktop_guard"]["adaptive_enabled"] = False
+        with self.assertRaises(ValueError):
+            normalize_concurrency(SECTION, bad)
+
+    def test_distinct_slots_and_exclusive_auto(self):
+        self.assertTrue(self.a.acquire("foreground", "nvidia"))
+        self.assertTrue(self.a.acquire("foreground", "amd"))
+        self.assertEqual(self.a.snapshot()["active"], 2)
+        self.assertFalse(self.a.acquire("foreground", "nvidia"))
+        self.assertFalse(self.a.acquire("foreground", None))
+        self.a.release("nvidia")
+        self.a.release("amd")
+        self.assertTrue(self.a.acquire("foreground", None))
+        self.assertFalse(self.a.acquire("foreground", "amd"))
+        self.assertEqual(self.a.reserve(None, "amd", metrics())[0], [])
+        self.a.release(None)
+        self.assertEqual(self.a.snapshot()["pending"], 0)
+
+    def test_ram_accounting_and_release(self):
+        for name in MAPPING:
+            self.assertTrue(self.a.acquire("foreground", name))
+        self.assertEqual(self.a.reserve("nvidia", "nvidia", metrics(ram=3500))[0], [])
+        reasons, audit = self.a.reserve("amd", "amd", metrics(ram=3500))
+        self.assertEqual(reasons, ["reservation_ram_low"])
+        self.assertEqual(audit["required_available_ram_mib"], 4096)
+        self.assertEqual(len(self.a.snapshot()["reservations"]), 1)
+        released = self.a.release("nvidia")
+        self.assertEqual(released["ram_mib"], 1024)
+        self.assertEqual(self.a.reserve("amd", "amd", metrics(ram=3500))[0], [])
+        self.a.release("amd")
+        self.assertEqual(self.a.snapshot()["reservations"], [])
+
+    def test_vram_and_unknown_metrics(self):
+        self.a.acquire("foreground", "nvidia")
+        self.assertEqual(self.a.reserve("nvidia", "nvidia", metrics(vram=2000))[0],
+                         ["reservation_vram_low"])
+        self.assertEqual(self.a.reserve("nvidia", "nvidia", {})[0],
+                         ["reservation_ram_unknown", "reservation_vram_unknown"])
+        self.assertEqual(self.a.reserve("nvidia", "nvidia", metrics(vram=2560))[0], [])
+        self.a.release("nvidia")
+
+    def test_uncertain_execution_blocks_waiters_and_new_admission(self):
+        self.a.acquire("foreground", "nvidia")
+        self.a.mark_uncertain()
+        self.assertFalse(self.a.acquire("foreground", "amd"))
+        self.assertIn("execution_state_uncertain",
+                      self.a.reserve("nvidia", "nvidia", metrics())[0])
+        self.a.release("nvidia")
+        self.assertTrue(self.a.snapshot()["execution_state_uncertain"])
+        self.assertFalse(self.a.acquire("foreground", "nvidia"))
+
+    def test_priority_queue_head_and_reserved_pending_slot(self):
+        a = ResourceAdmission(config(), wait_seconds=2)
+        a.acquire("foreground", "nvidia")
+        order = []
+        def wait(name, priority, slot):
+            if a.acquire(priority, slot):
+                order.append(name)
+                a.release(slot)
+        def pending(n):
+            deadline = time.monotonic() + 1
+            while a.snapshot()["pending"] != n:
+                if time.monotonic() > deadline:
+                    self.fail("Queue did not reach expected depth")
+                time.sleep(0.005)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            try:
+                jobs = [pool.submit(wait, "first-bg", "background", "nvidia")]
+                pending(1)
+                jobs.append(pool.submit(wait, "opp", "opportunistic", "nvidia"))
+                pending(2)
+                jobs.append(pool.submit(wait, "second-bg", "background", "nvidia"))
+                pending(3)
+                self.assertFalse(a.acquire("background", "amd"))
+                jobs.append(pool.submit(wait, "fg", "foreground", "nvidia"))
+                pending(4)
+                self.assertFalse(a.acquire("foreground", "amd"))
+            finally:
+                a.release("nvidia")
+            for job in jobs:
+                job.result(timeout=3)
+        self.assertEqual(order, ["fg", "first-bg", "second-bg", "opp"])
+
+
+class ResourceAPITests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        paths = StoragePaths(root / "config", root / "state", root / "assets")
+        paths.config_dir.mkdir()
+        (paths.config_dir / "config.json").write_text(json.dumps({
+            "ollama": {"default_runtime": "nvidia", "runtimes": {
+                name: {"base_url": "http://127.0.0.1:" + str(port),
+                       "allowed_models": ["test:tag"]}
+                for name, port in (("nvidia", 11434), ("amd", 11435))}},
+            "routing": {"gpu_pci_addresses": MAPPING}, "desktop_guard": GUARD,
+            "concurrency": SECTION,
+        }))
+        store = StateStore(paths.state_dir / "openhybridai.sqlite3")
+        for name in MAPPING:
+            store.record_event("backend_validation", "completed", details={"backend": name})
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        with patch("openhybridai.api.StoragePaths.from_environment", return_value=paths), \
+             patch("openhybridai.api.AdaptiveResourceManager.start"):
+            self.server = make_server(port)
+        self.addCleanup(self.server.server_close)
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, method, path, payload=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=8)
+        try:
+            conn.request(method, path, None if payload is None else json.dumps(payload),
+                         headers={"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                return response.status, json.loads(response.read())
+        finally:
+            conn.close()
+
+    def infer(self, runtime):
+        return self.request("POST", "/v1/inference", {"runtime": runtime,
+                            "model": "test:tag", "prompt": "private-test-text"})
+
+    def client(self, name, generate):
+        client = Mock()
+        client.status.return_value = {"state": "available", "authorized_models": ["test:tag"],
+                                      "validation_key": name}
+        client.generate.side_effect = generate
+        client.validation_key = name
+        return client
+
+    def test_concurrent_distinct_runtime_overlap_and_release(self):
+        entered = {name: threading.Event() for name in MAPPING}
+        leave = threading.Event()
+        def generate(name):
+            def run(*args):
+                entered[name].set()
+                if not leave.wait(5):
+                    raise RuntimeError("test synchronization timeout")
+                return "private-test-answer"
+            return run
+        clients = {name: self.client(name, generate(name)) for name in MAPPING}
+        def factory(**settings):
+            return clients["nvidia" if settings["base_url"].endswith("11434") else "amd"]
+        with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.OllamaClient", side_effect=factory):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(self.infer, "nvidia")
+                second = pool.submit(self.infer, "amd")
+                try:
+                    self.assertTrue(entered["nvidia"].wait(3))
+                    self.assertTrue(entered["amd"].wait(3))
+                    _, state = self.request("GET", "/v1/scheduler")
+                    self.assertEqual(state["active"], 2)
+                    self.assertEqual(len(state["reservations"]), 2)
+                finally:
+                    leave.set()
+                self.assertEqual(first.result()[0], 200)
+                self.assertEqual(second.result()[0], 200)
+        deadline = time.monotonic() + 2
+        while True:
+            _, state = self.request("GET", "/v1/scheduler")
+            _, body = self.request("GET", "/v1/events")
+            events = [e for e in body["events"] if e["event_type"] == "resource_reservation"]
+            if state["active"] == 0 and len(events) == 4:
+                break
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+        self.assertEqual(state["reservations"], [])
+        self.assertEqual({e["details"]["reservation_id"] for e in events if e["status"] == "reserved"},
+                         {e["details"]["reservation_id"] for e in events if e["status"] == "released"})
+        self.assertNotIn("private-test-text", json.dumps(body))
+        self.assertNotIn("private-test-answer", json.dumps(body))
+
+    def test_low_memory_no_generation(self):
+        client = self.client("nvidia", lambda *args: "never")
+        with patch("openhybridai.api.collect_resources", side_effect=lambda: snapshot(2500)), \
+             patch("openhybridai.api.OllamaClient", return_value=client):
+            status, body = self.infer("nvidia")
+            self.assertEqual(status, 503)
+            self.assertEqual(body["reasons"], ["reservation_ram_low"])
+            client.generate.assert_not_called()
+
+    def test_generation_error_quarantines_new_admissions(self):
+        client = self.client("nvidia", OllamaError("connection failed"))
+        with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.OllamaClient", return_value=client):
+            self.assertEqual(self.infer("nvidia")[0], 503)
+            status, body = self.infer("amd")
+            self.assertEqual(status, 503)
+            self.assertEqual(body["reasons"], ["execution_state_uncertain"])
+            client.generate.assert_called_once()
+        _, state = self.request("GET", "/v1/scheduler")
+        self.assertTrue(state["execution_state_uncertain"])
+
+    def test_unvalidated_runtime_never_generates(self):
+        client = self.client("unknown", lambda *args: "never")
+        with patch("openhybridai.api.OllamaClient", return_value=client):
+            self.assertEqual(self.infer("nvidia")[0], 503)
+            client.generate.assert_not_called()
