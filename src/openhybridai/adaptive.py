@@ -81,7 +81,11 @@ class AdaptiveResourceManager:
         if not self.enabled:
             return
         with self._lock:
-            self._observe(self._read(), periodic=True)
+            snapshot = self._read()
+            if self._stale():
+                for state in self._states.values():
+                    state["healthy_samples"] = 0
+            self._observe(snapshot, periodic=True)
             self._last_sample = self.clock()
 
     def _loop(self):
