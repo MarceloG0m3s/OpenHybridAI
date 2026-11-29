@@ -1,7 +1,7 @@
 import json
 import os
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from openhybridai.runtime import OllamaClient, OllamaError, DispatchRefused
 
@@ -80,7 +80,7 @@ class OllamaClientTests(unittest.TestCase):
                      "/api/show": {"details": {"format": "gguf"}},
                      "/api/generate": {"done": True, "model": MODEL, "response": "hello"}}
         def factory(*args, **kwargs):
-            connection = Mock()
+            connection = MagicMock()
             def request(method, path, **kwargs):
                 paths.append(path)
                 connection.path = path
