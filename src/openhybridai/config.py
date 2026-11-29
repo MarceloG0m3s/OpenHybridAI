@@ -6,6 +6,7 @@ import re
 
 from .storage import StoragePaths
 from .desktop_guard import normalize_guard
+from .resource_admission import normalize_concurrency
 from .runtime import OllamaClient, OllamaError
 
 DEFAULT_CONFIG = {
@@ -33,6 +34,7 @@ def _normalize_routing(config):
     config["routing"] = {"gpu_pci_addresses": normalized}
     config["desktop_guard"] = normalize_guard(
         config.get("desktop_guard", {}), normalized, config["runtimes"])
+    config["concurrency"] = normalize_concurrency(config.get("concurrency", {}), config)
     return config
 
 
