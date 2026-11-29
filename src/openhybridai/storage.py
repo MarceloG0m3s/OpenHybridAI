@@ -1,8 +1,10 @@
-"""Configurable storage paths; an external disk is optional."""
+"""Configurable storage paths with optional filesystem identity requirements."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from .storage_guard import StorageGuardError, check_location, parse_requirements
 
 
 @dataclass(frozen=True)
@@ -10,6 +12,8 @@ class StoragePaths:
     config_dir: Path
     state_dir: Path
     assets_dir: Path
+    guards: dict = field(default_factory=dict)
+    local_home: Path | None = None
 
     @classmethod
     def from_environment(cls, environ=None, home=None):
@@ -25,10 +29,25 @@ class StoragePaths:
                 "OPENHYBRIDAI_ASSETS_DIR",
                 data_home / "openhybridai" / "assets",
             )).expanduser(),
+            parse_requirements(env.get("OPENHYBRIDAI_STORAGE_GUARDS")),
+            home_dir,
         )
 
+    def _locations(self):
+        return {"config": self.config_dir, "state": self.state_dir, "assets": self.assets_dir}
+
+    def require_ready(self, *roles):
+        locations = self._locations()
+        for role in roles or tuple(locations):
+            try:
+                check_location(locations[role], self.guards.get(role), local_home=self.local_home)
+            except StorageGuardError as exc:
+                raise StorageGuardError(f"{role}: {exc}") from exc
+
     def ensure_directories(self):
-        for directory in (self.config_dir, self.state_dir, self.assets_dir):
+        self.require_ready()
+        for role, directory in self._locations().items():
+            self.require_ready(role)
             directory.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
@@ -56,9 +75,27 @@ class StoragePaths:
         }
 
     def status(self):
-        return {
-            "config": self._describe(self.config_dir),
-            "state": self._describe(self.state_dir),
-            "assets": self._describe(self.assets_dir),
-            "external_storage_required": False,
-        }
+        result = {}
+        for role, path in self._locations().items():
+            try:
+                self.require_ready(role)
+                ready, error = True, None
+            except StorageGuardError as exc:
+                ready, error = False, str(exc)
+            try:
+                info = self._describe(path)
+            except OSError:
+                info = {"path": str(path), "exists": False, "writable": False, "mountpoint": None}
+            requirement = self.guards.get(role)
+            result[role] = {
+                **info,
+                "ready": ready,
+                "error": error,
+                "required_mountpoint": str(requirement.mountpoint) if requirement else None,
+                "required_uuid": requirement.uuid if requirement else None,
+            }
+        result["ready"] = all(result[role]["ready"] for role in self._locations())
+        # A dedicated backup disk is never required; configured data mounts are.
+        result["external_storage_required"] = bool(self.guards)
+        result["backup_disk_required"] = False
+        return result

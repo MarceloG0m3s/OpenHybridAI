@@ -39,6 +39,22 @@ Default paths use per-user Linux directories. Configuration, persistent state, a
 
 The MVP does not implement backup or restore automation. A dedicated backup disk can be introduced at any stage as a separate optional backup target, but that will require a later, explicit backup/restore implementation and validation. The application must never format a disk, repartition storage, or move user data automatically. The absence of that disk does not block MVP development.
 
+### Storage Guard configuration
+
+On Linux, configure required filesystem identities in the process environment (not in a file on a potentially unavailable disk). Example with illustrative UUIDs:
+
+```sh
+export OPENHYBRIDAI_CONFIG_DIR=/mnt/project-state/configs
+export OPENHYBRIDAI_STATE_DIR=/mnt/project-state/state
+export OPENHYBRIDAI_ASSETS_DIR=/mnt/project-assets
+export OPENHYBRIDAI_STORAGE_GUARDS='{"config":{"mountpoint":"/mnt/project-state","uuid":"REPLACE-WITH-STATE-UUID"},"state":{"mountpoint":"/mnt/project-state","uuid":"REPLACE-WITH-STATE-UUID"},"assets":{"mountpoint":"/mnt/project-assets","uuid":"REPLACE-WITH-ASSETS-UUID"}}'
+PYTHONPATH=src python3 -m openhybridai storage status
+```
+
+Replace the examples with local mount paths and filesystem UUIDs. Keep this environment in a trusted local startup configuration outside the guarded volumes. The default home-based installation needs no separate disk; locations outside the user home require explicit mount identities. For separately mounted locations inside the home, also specify a guard. The guard uses Linux util-linux `findmnt`, checks exact mountpoints, UUIDs, nested mounts, read-only status and access permissions, and blocks unsafe operations. A status check is read-only and exits nonzero when blocked. Service startup, inference and SQLite access recheck the configured requirements. Missing or mismatched mounts are never automatically mounted or replaced with a fallback. The optional backup disk is not a required role.
+
+Limitations: checks are point-in-time, not a guarantee against sudden device failure or unmount between a check and I/O. This does not guard direct Podman/Ollama invocations or arbitrary host writes; runtime deployment needs its own mount dependencies. It is not a backup system or a SMART health monitor. Do not omit the local startup environment when launching the project.
+
 ## 5. Acceptance criteria
 
 - Diagnostics run without elevated privileges and do not modify the host.
@@ -93,6 +109,22 @@ A aplicação não poderá depender do nome de um dispositivo de armazenamento e
 Os caminhos padrão utilizarão diretórios Linux do próprio usuário. Configuração, estado persistente e ativos de IA deverão permitir destinos configuráveis de forma independente. Se um volume de dados separado for adicionado posteriormente, seus pontos de montagem e caminhos de destino poderão ser configurados sem alterar a arquitetura da aplicação.
 
 O MVP não implementa automação de backup ou restauração. Um HD dedicado para backup poderá ser integrado em qualquer etapa como destino opcional, mas isso exigirá uma implementação e validação específicas de backup/restauração em uma etapa posterior. A aplicação nunca deverá formatar discos, reparticionar armazenamento ou mover dados do usuário automaticamente. A ausência desse HD não bloqueia o desenvolvimento do MVP.
+
+### Configuração do Storage Guard
+
+No Linux, configure as identidades dos sistemas de arquivos exigidos no ambiente do processo (não em um arquivo num disco potencialmente indisponível). Exemplo com UUIDs ilustrativos:
+
+```sh
+export OPENHYBRIDAI_CONFIG_DIR=/mnt/project-state/configs
+export OPENHYBRIDAI_STATE_DIR=/mnt/project-state/state
+export OPENHYBRIDAI_ASSETS_DIR=/mnt/project-assets
+export OPENHYBRIDAI_STORAGE_GUARDS='{"config":{"mountpoint":"/mnt/project-state","uuid":"REPLACE-WITH-STATE-UUID"},"state":{"mountpoint":"/mnt/project-state","uuid":"REPLACE-WITH-STATE-UUID"},"assets":{"mountpoint":"/mnt/project-assets","uuid":"REPLACE-WITH-ASSETS-UUID"}}'
+PYTHONPATH=src python3 -m openhybridai storage status
+```
+
+Substitua os exemplos pelos caminhos e UUIDs dos sistemas de arquivos locais. Mantenha esse ambiente em uma configuração local de inicialização confiável, fora dos volumes protegidos. A instalação padrão no diretório do usuário não exige outro disco; locais fora do diretório do usuário exigem identidades explícitas das montagens. Para locais montados separadamente dentro do diretório do usuário, configure também a proteção. O guard usa o `findmnt` do util-linux no Linux, verifica pontos de montagem exatos, UUIDs, montagens aninhadas, estado somente leitura e permissões de acesso, e bloqueia operações inseguras. A consulta de status é somente leitura e retorna código diferente de zero quando bloqueada. A inicialização do serviço, inferência e acesso ao SQLite verificam novamente os requisitos configurados. Montagens ausentes ou divergentes nunca são montadas automaticamente nem substituídas por um destino alternativo. O disco opcional de backup não é uma função obrigatória.
+
+Limitações: as verificações são pontuais, não garantem proteção contra falha repentina do dispositivo ou desmontagem entre a verificação e a operação de E/S. A proteção não cobre chamadas diretas ao Podman/Ollama nem escritas arbitrárias no sistema; a implantação do runtime precisa de dependências de montagem próprias. Não é um sistema de backup nem um monitor SMART. Não omita o ambiente local de inicialização ao executar o projeto.
 
 ## 5. Critérios de aceitação
 

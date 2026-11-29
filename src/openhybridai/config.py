@@ -13,7 +13,10 @@ DEFAULT_CONFIG = {
 
 def load_config(paths=None):
     storage = paths or StoragePaths.from_environment()
+    storage.require_ready("config")
     config_path = storage.config_dir / "config.json"
+    if config_path.is_symlink():
+        raise ValueError("Configuration file must not be a symbolic link.")
     if not config_path.exists():
         return json.loads(json.dumps(DEFAULT_CONFIG))
     try:
