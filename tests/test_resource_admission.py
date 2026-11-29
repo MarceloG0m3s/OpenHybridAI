@@ -7,7 +7,8 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 from openhybridai.api import make_server
 from openhybridai.resource_admission import ResourceAdmission, normalize_concurrency
@@ -217,7 +218,12 @@ class ResourceAPITests(unittest.TestCase):
         client = Mock()
         client.status.return_value = {"state": "available", "authorized_models": ["test:tag"],
                                       "validation_key": name}
-        client.generate.side_effect = generate
+        def guarded_generate(*args, before_send):
+            before_send()
+            if isinstance(generate, BaseException):
+                raise generate
+            return generate(*args)
+        client.generate.side_effect = guarded_generate
         client.validation_key = name
         return client
 
@@ -338,6 +344,84 @@ class ResourceAPITests(unittest.TestCase):
                 self.assertEqual(status, 503)
                 self.assertEqual(body["reasons"], ["execution_state_uncertain"])
                 amd.generate.assert_not_called()
+
+    def test_metadata_delay_refuses_actual_generation_transport_without_latch(self):
+        manager = self.server.resource_manager
+        requests = []
+        model = "test:tag"
+
+        def connection_factory(host, port, **kwargs):
+            connection = MagicMock()
+            def request(method, path, **kwargs):
+                requests.append(path)
+                if path == "/api/show":
+                    manager.clock = lambda: time.monotonic() + 6
+                if path == "/api/generate":
+                    self.fail("Prompt must never reach generation transport")
+                connection.path = path
+            connection.request.side_effect = request
+            response = connection.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            def read(*args):
+                return json.dumps({
+                    "/api/version": {"version": "0.40.19"},
+                    "/api/tags": {"models": [{"name": model}]},
+                    "/api/show": {"details": {"format": "gguf"}},
+                }[connection.path]).encode()
+            response.read.side_effect = read
+            return connection
+
+        transport = SimpleNamespace(client=SimpleNamespace(
+            HTTPConnection=connection_factory, HTTPException=http.client.HTTPException))
+        with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.runtime.http", transport), \
+             patch.object(StateStore, "validated_backends",
+                          return_value={"runtime:ollama:http://127.0.0.1:11434:0.40.19"}):
+            status, body = self.infer("nvidia")
+        self.assertEqual(status, 503)
+        self.assertEqual(body["reasons"], ["fresh_telemetry_expired"])
+        self.assertEqual(requests, ["/api/version", "/api/tags", "/api/version",
+                                    "/api/tags", "/api/show"])
+        _, state = self.request("GET", "/v1/scheduler")
+        self.assertFalse(state["execution_state_uncertain"])
+        self.assertEqual(state["reservations"], [])
+
+    def test_uncertainty_during_metadata_refuses_second_transport(self):
+        second_metadata = threading.Event()
+        first_finished = threading.Event()
+        sent = []
+        def first_generate(*args, before_send):
+            before_send()
+            if not second_metadata.wait(3):
+                raise RuntimeError("test synchronization timeout")
+            sent.append("nvidia")
+            raise OllamaError("connection failed")
+        def second_generate(*args, before_send):
+            second_metadata.set()
+            if not first_finished.wait(3):
+                raise RuntimeError("test synchronization timeout")
+            before_send()
+            sent.append("amd")
+            return "never"
+        nvidia = self.client("nvidia", lambda *args: "never")
+        amd = self.client("amd", lambda *args: "never")
+        nvidia.generate.side_effect = first_generate
+        amd.generate.side_effect = second_generate
+        def factory(**settings):
+            return nvidia if settings["base_url"].endswith("11434") else amd
+        with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.OllamaClient", side_effect=factory):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(self.infer, "nvidia")
+                second = pool.submit(self.infer, "amd")
+                try:
+                    self.assertEqual(first.result(timeout=5)[0], 503)
+                finally:
+                    first_finished.set()
+                status, body = second.result(timeout=5)
+        self.assertEqual(status, 503)
+        self.assertEqual(body["reasons"], ["execution_state_uncertain"])
+        self.assertEqual(sent, ["nvidia"])
 
     def test_unvalidated_runtime_never_generates(self):
         client = self.client("unknown", lambda *args: "never")

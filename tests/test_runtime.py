@@ -1,9 +1,9 @@
 import json
 import os
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
-from openhybridai.runtime import OllamaClient, OllamaError
+from openhybridai.runtime import OllamaClient, OllamaError, DispatchRefused
 
 
 MODEL = "qwen3:4b"
@@ -71,6 +71,37 @@ class OllamaClientTests(unittest.TestCase):
                 with self.assertRaises(OllamaError):
                     client.generate(MODEL, "private")
                 self.assertTrue(all(call.args[0] != "/api/generate" for call in request.call_args_list))
+
+    def test_before_send_runs_after_metadata_and_prevents_http_generation(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        paths = []
+        responses = {"/api/version": {"version": "0.40.19"},
+                     "/api/tags": {"models": [{"name": MODEL}]},
+                     "/api/show": {"details": {"format": "gguf"}},
+                     "/api/generate": {"done": True, "model": MODEL, "response": "hello"}}
+        def factory(*args, **kwargs):
+            connection = MagicMock()
+            def request(method, path, **kwargs):
+                paths.append(path)
+                connection.path = path
+            connection.request.side_effect = request
+            response = connection.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.read.side_effect = lambda *args: json.dumps(responses[connection.path]).encode()
+            return connection
+        def refuse():
+            self.assertEqual(paths, ["/api/version", "/api/tags", "/api/show"])
+            raise DispatchRefused(["fresh_telemetry_expired"])
+        with patch("openhybridai.runtime.http.client.HTTPConnection", side_effect=factory):
+            with self.assertRaises(DispatchRefused):
+                client.generate(MODEL, "private", before_send=refuse)
+            self.assertIsNone(client.validation_key)
+            self.assertNotIn("/api/generate", paths)
+            paths.clear()
+            def authorize():
+                self.assertEqual(paths, ["/api/version", "/api/tags", "/api/show"])
+            self.assertEqual(client.generate(MODEL, "hello", before_send=authorize), "hello")
+            self.assertEqual(paths[-1], "/api/generate")
 
     def test_oversized_response(self):
         client = OllamaClient()

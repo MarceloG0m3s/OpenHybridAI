@@ -17,6 +17,14 @@ class OllamaError(RuntimeError):
     """Raised when the local Ollama service cannot complete a request."""
 
 
+class DispatchRefused(RuntimeError):
+    """A known pre-send refusal; no generation request was submitted."""
+
+    def __init__(self, reasons):
+        super().__init__("Inference dispatch declined.")
+        self.reasons = list(reasons)
+
+
 def local_model_name(name):
     return (isinstance(name, str) and _MODEL.fullmatch(name) is not None
             and not name.lower().endswith((":cloud", "-cloud")))
@@ -54,13 +62,15 @@ class OllamaClient:
         self.allowed_models = frozenset(allowed_models)
         self.validation_key = None
 
-    def _request(self, path, payload=None):
+    def _request(self, path, payload=None, *, before_send=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         # Direct HTTP connections do not consult proxy variables or follow redirects.
         connection = http.client.HTTPConnection(
             self.host, self.port,
             timeout=self.timeout if path == "/api/generate" else 5.0)
         try:
+            if before_send is not None:
+                before_send()
             connection.request("GET" if data is None else "POST", path, body=data,
                                headers={"Content-Type": "application/json"})
             with connection.getresponse() as response:
@@ -107,7 +117,7 @@ class OllamaClient:
                 "validation_key": self._key(version),
                 "validation_note": "Availability is not proof of inference or GPU execution."}
 
-    def generate(self, model: str, prompt: str) -> str:
+    def generate(self, model: str, prompt: str, *, before_send=None) -> str:
         self.validation_key = None
         if not local_model_name(model):
             raise ValueError("An explicit local model name:tag is required.")
@@ -125,8 +135,11 @@ class OllamaClient:
         if (_remote(info) or not isinstance(details, dict)
                 or details.get("format") != "gguf"):
             raise OllamaError("Model metadata does not identify a local GGUF model.")
-        result = self._request("/api/generate",
-                               {"model": model, "prompt": prompt, "stream": False})
+        payload = {"model": model, "prompt": prompt, "stream": False}
+        if before_send is None:
+            result = self._request("/api/generate", payload)
+        else:
+            result = self._request("/api/generate", payload, before_send=before_send)
         response = result.get("response")
         if (_remote(result) or result.get("done") is not True
                 or result.get("model") != model
