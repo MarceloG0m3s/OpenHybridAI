@@ -102,12 +102,20 @@ class AdaptiveResourceManager:
                          periodic_metrics=None)
 
     def decision_reasons(self, started, epoch):
+        return self.commit_decision(started, epoch)
+
+    def commit_decision(self, started, epoch, authorize=None):
+        """Check failure epoch and age while committing optional admission.
+
+        Lock order is manager then admission; the callback must not collect,
+        access storage or call the manager again.
+        """
         with self._lock:
             if self._stop.is_set() or epoch != self._epoch:
                 return ["telemetry_unavailable"]
             if not fresh_observation(started, self.clock()):
                 return ["fresh_telemetry_expired"]
-            return []
+            return authorize() if authorize is not None else []
 
     def _observe(self, snapshot, periodic):
         for name, state in self._states.items():
