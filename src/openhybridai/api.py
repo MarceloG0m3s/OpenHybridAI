@@ -9,6 +9,7 @@ from . import __version__
 from .capabilities import CapabilityRegistry
 from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
+from .desktop_guard import evaluate_guard
 from .resources import collect_resources
 from .router import route_local, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
@@ -213,6 +214,20 @@ def make_server(port=8765):
                         name = route_local(config, model, store.validated_backends())
                     except (RoutingError, ValueError) as exc:
                         self._send_json(503, {"error": str(exc)})
+                        return
+                paths.require_ready()
+                if config["desktop_guard"]["enabled"]:
+                    try:
+                        reasons = evaluate_guard(config, name, priority, collect_resources())
+                    except (OSError, ValueError):
+                        reasons = ["telemetry_unavailable"]
+                    paths.require_ready()
+                    store.record_event("desktop_guard", "deferred" if reasons else "allowed",
+                                       details={"runtime": name, "priority": priority,
+                                                "reasons": reasons})
+                    if reasons:
+                        self._send_json(503, {"error": "Desktop Guard declined new inference.",
+                                              "reasons": reasons})
                         return
                 paths.require_ready()
                 runtime = client(name)
