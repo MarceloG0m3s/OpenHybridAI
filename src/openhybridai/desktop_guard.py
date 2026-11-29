@@ -4,6 +4,10 @@ import re
 
 _DEFAULTS = {
     "enabled": False,
+    "adaptive_enabled": False,
+    "sample_interval_seconds": 5,
+    "background_recovery_samples": 2,
+    "opportunistic_recovery_samples": 3,
     "desktop_gpu_pci_address": None,
     "min_available_ram_mib": 2048,
     "min_free_vram_mib": 512,
@@ -15,6 +19,9 @@ _DEFAULTS = {
     "max_swap_used_percent": 90,
 }
 _RANGES = {
+    "sample_interval_seconds": (2, 60),
+    "background_recovery_samples": (1, 20),
+    "opportunistic_recovery_samples": (1, 20),
     "min_available_ram_mib": (1, 1048576),
     "min_free_vram_mib": (1, 1048576),
     "max_gpu_temperature_c": (1, 100),
@@ -34,6 +41,10 @@ def normalize_guard(section, mappings, runtimes):
     settings = {**_DEFAULTS, **section}
     if type(settings["enabled"]) is not bool:
         raise ValueError("desktop_guard.enabled must be a boolean.")
+    if type(settings["adaptive_enabled"]) is not bool:
+        raise ValueError("desktop_guard.adaptive_enabled must be a boolean.")
+    if settings["adaptive_enabled"] and not settings["enabled"]:
+        raise ValueError("Adaptive admission requires Desktop Guard enabled.")
     address = settings["desktop_gpu_pci_address"]
     if address is not None:
         if not isinstance(address, str) or not re.fullmatch(
@@ -44,6 +55,8 @@ def normalize_guard(section, mappings, runtimes):
         value = settings[key]
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f"Invalid desktop_guard limit: {key}.")
+    if settings["opportunistic_recovery_samples"] < settings["background_recovery_samples"]:
+        raise ValueError("Opportunistic recovery must be at least background recovery.")
     if settings["enabled"] and (address is None or set(mappings) != set(runtimes)):
         raise ValueError("Enabled Desktop Guard requires a desktop PCI address and mappings for every runtime.")
     return settings
