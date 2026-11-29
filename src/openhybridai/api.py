@@ -10,6 +10,8 @@ from .capabilities import CapabilityRegistry
 from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
 from .resources import collect_resources
+from .router import route_local, RoutingError
+from .scheduler import InferenceAdmission, valid_priority
 from .policy import PolicyEngine
 from .runtime import OllamaClient, OllamaError
 from .state import StateStore
@@ -53,7 +55,7 @@ def make_server(port=8765):
     store = StateStore(paths.state_dir / "openhybridai.sqlite3",
                        guard=lambda: paths.require_ready("state"))
 
-    inference_slot = threading.BoundedSemaphore(1)
+    admission = InferenceAdmission()
 
     def client(name=None):
         _, settings = select_runtime(config, name)
@@ -133,6 +135,8 @@ def make_server(port=8765):
                     runtime_statuses=None if config["legacy_ollama"] else statuses
                 )
                 self._send_json(200, registry.to_dict())
+            elif route == "/v1/scheduler":
+                self._send_json(200, admission.snapshot())
             elif route == "/v1/events":
                 self._send_json(200, {"events": store.recent_events()})
             else:
@@ -170,7 +174,7 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
-            if set(payload) - {"model", "prompt", "provider", "runtime"}:
+            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
                 return
             provider = payload.get("provider", "local")
@@ -181,10 +185,16 @@ def make_server(port=8765):
             if not isinstance(model, str) or not isinstance(prompt, str):
                 self._send_json(400, {"error": "Fields 'model' and 'prompt' are required."})
                 return
+            priority = payload.get("priority", "foreground")
+            auto = payload.get("auto_route", False)
             try:
+                if not valid_priority(priority) or not isinstance(auto, bool):
+                    raise ValueError("Invalid priority or auto_route.")
                 if "runtime" in payload and not isinstance(payload["runtime"], str):
                     raise ValueError("Runtime must be a configured identifier.")
-                name, _ = select_runtime(config, payload.get("runtime"))
+                if auto and "runtime" in payload:
+                    raise ValueError("Automatic and explicit runtime selection are mutually exclusive.")
+                name = None if auto else select_runtime(config, payload.get("runtime"))[0]
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
                 return
@@ -193,19 +203,27 @@ def make_server(port=8765):
             if not decision.allowed:
                 self._send_json(403, {"error": decision.reason})
                 return
-            if not inference_slot.acquire(blocking=False):
-                self._send_json(503, {"error": "Local inference is busy."})
+            if not admission.acquire(priority):
+                self._send_json(503, {"error": "Local inference queue is full or wait expired."})
                 return
             try:
+                paths.require_ready()
+                if auto:
+                    try:
+                        name = route_local(config, model, store.validated_backends())
+                    except (RoutingError, ValueError) as exc:
+                        self._send_json(503, {"error": str(exc)})
+                        return
+                paths.require_ready()
                 runtime = client(name)
                 try:
                     answer = runtime.generate(model, prompt)
                 except (OllamaError, ValueError) as exc:
-                    store.record_event("inference", "failed", details={"provider": "local", "runtime": name})
+                    store.record_event("inference", "failed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
                     self._send_json(503, {"error": str(exc)})
                     return
                 paths.require_ready()
-                store.record_event("inference", "completed", details={"provider": "local", "runtime": name})
+                store.record_event("inference", "completed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
                 store.record_event(
                     "backend_validation", "completed",
                     details={"backend": runtime.validation_key, "runtime": name,
@@ -213,7 +231,7 @@ def make_server(port=8765):
                 )
                 self._send_json(200, {"provider": "local", "runtime": name, "model": model, "response": answer})
             finally:
-                inference_slot.release()
+                admission.release()
 
     return BoundedHTTPServer(("127.0.0.1", port), Handler)
 

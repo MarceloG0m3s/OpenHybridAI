@@ -117,3 +117,42 @@ class LocalAPITests(unittest.TestCase):
                 collect.assert_called_once_with()
             finally:
                 conn.close()
+
+
+    def test_auto_route_opt_in_and_no_fallback(self):
+        with patch("openhybridai.api.route_local", return_value="amd") as route, \
+             patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.generate.return_value = "hello"
+            client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
+            self.assertEqual(self.request({"auto_route": True, "model": "amd:tag", "prompt": "hi",
+                                           "priority": "background"}), 200)
+            route.assert_called_once()
+            client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
+        with patch("openhybridai.api.route_local", side_effect=ValueError("No eligible runtime.")), \
+             patch("openhybridai.api.OllamaClient") as client:
+            self.assertEqual(self.request({"auto_route": True, "model": "amd:tag", "prompt": "hi"}), 503)
+            client.assert_not_called()
+
+    def test_invalid_routing_or_priority_rejected(self):
+        with patch("openhybridai.api.route_local") as route:
+            for fields in ({"auto_route": True, "runtime": "amd"}, {"auto_route": 1},
+                           {"priority": []}, {"priority": "urgent"}):
+                self.assertEqual(self.request({"model": "amd:tag", "prompt": "hi", **fields}), 400)
+            route.assert_not_called()
+
+
+    def test_scheduler_status_and_slot_released_after_failure(self):
+        with patch("openhybridai.api.route_local", return_value="amd"), \
+             patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.generate.side_effect = OllamaError("unavailable")
+            self.assertEqual(self.request({"auto_route": True, "model": "amd:tag", "prompt": "hi"}), 503)
+            client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            conn.request("GET", "/v1/scheduler")
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                status = json.loads(response.read())
+            self.assertEqual((status["active"], status["pending"]), (0, 0))
+        finally:
+            conn.close()

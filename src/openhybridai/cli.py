@@ -11,6 +11,7 @@ from .capabilities import CapabilityRegistry
 from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
 from .resources import collect_resources
+from .router import route_local, RoutingError
 from .runtime import OllamaClient, OllamaError
 from .policy import PolicyEngine
 from .state import StateStore
@@ -47,6 +48,7 @@ def build_parser():
     run = ollama_commands.add_parser("run", help="Run one local inference request.")
     for command in (status, models, run):
         command.add_argument("--runtime", help="Select a configured local runtime by name.")
+    run.add_argument("--auto-route", action="store_true", help="Opt in to automatic local runtime selection.")
     run.add_argument("--model", required=True)
     prompt = run.add_mutually_exclusive_group(required=True)
     prompt.add_argument("--prompt", help="Non-sensitive text only; visible in process arguments.")
@@ -111,7 +113,19 @@ def main(argv=None):
                 _print_json({"default_runtime": config["default_runtime"],
                              "runtimes": probe_runtimes(config)})
                 return 0
-            name, settings = select_runtime(config, args.runtime)
+            selected = args.runtime
+            if args.ollama_command == "run" and args.auto_route:
+                if selected is not None:
+                    raise ValueError("Automatic and explicit runtime selection are mutually exclusive.")
+                if not PolicyEngine().evaluate("local", "text-generation").allowed:
+                    raise ValueError("Local inference denied by policy.")
+                database = paths.state_dir / "openhybridai.sqlite3"
+                validated = (StateStore(database, guard=lambda: paths.require_ready("state"),
+                                        read_only=True).validated_backends()
+                             if database.exists() else set())
+                selected = route_local(config, args.model, validated)
+                print(f"Selected local runtime: {selected}", file=sys.stderr)
+            name, settings = select_runtime(config, selected)
             client = OllamaClient(**settings)
             if args.ollama_command == "status":
                 _print_json({**client.status(), "runtime": name, "base_url": client.base_url})
@@ -142,7 +156,7 @@ def main(argv=None):
             return 0
     except KeyboardInterrupt:
         return 130
-    except (OllamaError, ValueError, OSError) as exc:
+    except (OllamaError, RoutingError, ValueError, OSError) as exc:
         print(f"OpenHybridAI: {exc}", file=sys.stderr)
         return 1
     return 2
