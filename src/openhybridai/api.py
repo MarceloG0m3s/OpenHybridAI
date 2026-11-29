@@ -1,6 +1,7 @@
 """Loopback-only HTTP API for local diagnostics and inference."""
 
 import json
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -14,6 +15,7 @@ from .adaptive import AdaptiveResourceManager
 from .resources import collect_resources
 from .router import route_local, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
+from .resource_admission import ResourceAdmission
 from .policy import PolicyEngine
 from .runtime import OllamaClient, OllamaError
 from .state import StateStore
@@ -63,7 +65,8 @@ def make_server(port=8765):
     store = StateStore(paths.state_dir / "openhybridai.sqlite3",
                        guard=lambda: paths.require_ready("state"))
 
-    admission = InferenceAdmission()
+    parallel = config["concurrency"]["enabled"]
+    admission = ResourceAdmission(config) if parallel else InferenceAdmission()
     manager = AdaptiveResourceManager(config, lambda: collect_resources())
 
     def client(name=None):
@@ -214,8 +217,13 @@ def make_server(port=8765):
             if not decision.allowed:
                 self._send_json(403, {"error": decision.reason})
                 return
-            if not admission.acquire(priority):
-                self._send_json(503, {"error": "Local inference queue is full or wait expired."})
+            slot = name
+            acquired = admission.acquire(priority, slot) if parallel else admission.acquire(priority)
+            if not acquired:
+                uncertain = parallel and admission.snapshot()["execution_state_uncertain"]
+                self._send_json(503, {"error": "Local inference admission unavailable." if uncertain
+                                     else "Local inference queue is full or wait expired.",
+                                     **({"reasons": ["execution_state_uncertain"]} if uncertain else {})})
                 return
             try:
                 paths.require_ready()
@@ -226,6 +234,23 @@ def make_server(port=8765):
                         self._send_json(503, {"error": str(exc)})
                         return
                 paths.require_ready()
+                runtime = None
+                if parallel:
+                    # Diagnostic calls only. No generation before validation and fresh checks.
+                    if model not in config["runtimes"][name]["allowed_models"]:
+                        self._send_json(403, {"error": "Model is not explicitly authorized."})
+                        return
+                    try:
+                        runtime = client(name)
+                        status = runtime.status()
+                        if (status.get("state") != "available"
+                                or model not in status.get("authorized_models", [])
+                                or status.get("validation_key") not in store.validated_backends()):
+                            self._send_json(503, {"error": "Concurrent admission requires a validated available runtime."})
+                            return
+                    except (OllamaError, ValueError):
+                        self._send_json(503, {"error": "Concurrent runtime validation failed."})
+                        return
                 if config["desktop_guard"]["enabled"]:
                     audit = {}
                     try:
@@ -243,14 +268,30 @@ def make_server(port=8765):
                         self._send_json(503, {"error": "Desktop Guard declined new inference.",
                                               "reasons": reasons})
                         return
+                if parallel:
+                    reasons, reservation = admission.reserve(slot, name, audit.get("fresh_metrics", {}))
+                    paths.require_ready()
+                    store.record_event("resource_reservation", "declined" if reasons else "reserved",
+                                       details={**reservation, "priority": priority})
+                    if reasons:
+                        self._send_json(503, {"error": "Resource reservation declined.", "reasons": reasons})
+                        return
                 paths.require_ready()
-                runtime = client(name)
+                if runtime is None:
+                    runtime = client(name)
                 try:
                     answer = runtime.generate(model, prompt)
                 except (OllamaError, ValueError) as exc:
+                    if parallel and isinstance(exc, OllamaError):
+                        # A transport failure does not prove remote generation stopped.
+                        admission.mark_uncertain()
                     store.record_event("inference", "failed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
                     self._send_json(503, {"error": str(exc)})
                     return
+                except BaseException:
+                    if parallel:
+                        admission.mark_uncertain()
+                    raise
                 paths.require_ready()
                 store.record_event("inference", "completed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
                 store.record_event(
@@ -260,7 +301,16 @@ def make_server(port=8765):
                 )
                 self._send_json(200, {"provider": "local", "runtime": name, "model": model, "response": answer})
             finally:
-                admission.release()
+                if parallel:
+                    released = admission.release(slot)
+                    if released is not None:
+                        try:
+                            store.record_event("resource_reservation", "released", details=released)
+                        except (StorageGuardError, OSError, sqlite3.Error, ValueError):
+                            # In-memory capacity is already released; never mask the HTTP result.
+                            pass
+                else:
+                    admission.release()
 
     server = BoundedHTTPServer(("127.0.0.1", port), Handler)
     server.resource_manager = manager
