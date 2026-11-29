@@ -14,6 +14,25 @@ DEFAULT_CONFIG = {
 }
 
 
+def _normalize_routing(config):
+    section = config.get("routing", {})
+    if not isinstance(section, dict) or set(section) - {"gpu_pci_addresses"}:
+        raise ValueError("Routing must contain only a GPU PCI address mapping.")
+    mapping = section.get("gpu_pci_addresses", {})
+    if not isinstance(mapping, dict):
+        raise ValueError("GPU PCI addresses must be a mapping.")
+    normalized = {}
+    for name, address in mapping.items():
+        if (name not in config["runtimes"] or not isinstance(address, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]", address)):
+            raise ValueError("Invalid runtime or PCI address in routing configuration.")
+        normalized[name] = address.lower()
+    if len(set(normalized.values())) != len(normalized):
+        raise ValueError("Automatic routing requires distinct GPU PCI addresses.")
+    config["routing"] = {"gpu_pci_addresses": normalized}
+    return config
+
+
 def _normalize_ollama(config):
     section = config["ollama"]
     if "runtimes" not in section:
@@ -26,7 +45,7 @@ def _normalize_ollama(config):
             "base_url": client.base_url, "allowed_models": list(section["allowed_models"])}}
         config["default_runtime"] = "default"
         config["legacy_ollama"] = True
-        return config
+        return _normalize_routing(config)
 
     runtimes = section["runtimes"]
     default = section.get("default_runtime")
@@ -54,7 +73,7 @@ def _normalize_ollama(config):
     config["runtimes"] = normalized
     config["default_runtime"] = default
     config["legacy_ollama"] = False
-    return config
+    return _normalize_routing(config)
 
 
 def select_runtime(config, name=None):
