@@ -1,0 +1,56 @@
+import http.client
+import json
+import socket
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from openhybridai.api import make_server
+from openhybridai.storage import StoragePaths
+
+
+class LocalAPITests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        paths = StoragePaths(root / "config", root / "state", root / "assets")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        with patch("openhybridai.api.StoragePaths.from_environment", return_value=paths):
+            self.server = make_server(port)
+        self.addCleanup(self.server.server_close)
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, payload, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            conn.request("POST", "/v1/inference", json.dumps(payload),
+                         headers=headers or {"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                response.read()
+                return response.status
+        finally:
+            conn.close()
+
+    def test_remote_provider_rejected_before_runtime(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
+                                           "provider": "cloud"}), 403)
+            client.assert_not_called()
+
+    def test_origin_and_host_rejected(self):
+        for extra in ({"Origin": "https://example.com"}, {"Host": "example.com"}):
+            self.assertEqual(self.request({"model": "test:tag", "prompt": "hi"},
+                                          {"Content-Type": "application/json", **extra}), 403)
+
+    def test_non_json_and_extra_fields_rejected(self):
+        self.assertEqual(self.request({"model": "test:tag", "prompt": "hi"},
+                                      {"Content-Type": "text/plain"}), 400)
+        self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
+                                       "stream": True}), 400)

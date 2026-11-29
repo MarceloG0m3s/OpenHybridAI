@@ -4,10 +4,12 @@ import json
 import os
 
 from .storage import StoragePaths
+from .runtime import OllamaClient
 
 DEFAULT_CONFIG = {
     "execution": {"mode": "local-only", "cloud_enabled": False},
-    "ollama": {"base_url": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")},
+    "ollama": {"base_url": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434"),
+               "allowed_models": []},
 }
 
 
@@ -18,7 +20,9 @@ def load_config(paths=None):
     if config_path.is_symlink():
         raise ValueError("Configuration file must not be a symbolic link.")
     if not config_path.exists():
-        return json.loads(json.dumps(DEFAULT_CONFIG))
+        config = json.loads(json.dumps(DEFAULT_CONFIG))
+        OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"])
+        return config
     try:
         loaded = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -35,4 +39,5 @@ def load_config(paths=None):
             merged[section] = values
     merged["execution"]["mode"] = "local-only"
     merged["execution"]["cloud_enabled"] = False
+    OllamaClient(merged["ollama"]["base_url"], allowed_models=merged["ollama"]["allowed_models"])
     return merged

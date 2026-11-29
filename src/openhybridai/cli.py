@@ -10,6 +10,7 @@ from .capabilities import CapabilityRegistry
 from .config import load_config
 from .discovery import discover_system
 from .runtime import OllamaClient, OllamaError
+from .policy import PolicyEngine
 from .state import StateStore
 from .storage import StoragePaths
 
@@ -36,7 +37,9 @@ def build_parser():
     ollama_commands.add_parser("models", help="List locally available Ollama models.")
     run = ollama_commands.add_parser("run", help="Run one local inference request.")
     run.add_argument("--model", required=True)
-    run.add_argument("--prompt", required=True)
+    prompt = run.add_mutually_exclusive_group(required=True)
+    prompt.add_argument("--prompt", help="Non-sensitive text only; visible in process arguments.")
+    prompt.add_argument("--prompt-stdin", action="store_true", help="Read prompt from standard input.")
     server = commands.add_parser("serve", help="Start the loopback-only local API.")
     server.add_argument("--port", type=int, default=8765)
     return parser
@@ -61,7 +64,7 @@ def main(argv=None):
         if args.command == "doctor":
             system = discover_system()
             try:
-                ollama = OllamaClient(config["ollama"]["base_url"]).status()
+                ollama = OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"]).status()
             except (OllamaError, ValueError) as exc:
                 ollama = {"state": "unavailable", "error": str(exc)}
             database = paths.state_dir / "openhybridai.sqlite3"
@@ -80,7 +83,7 @@ def main(argv=None):
             })
             return 0
         if args.command == "ollama":
-            client = OllamaClient(config["ollama"]["base_url"])
+            client = OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"])
             if args.ollama_command == "status":
                 _print_json(client.status())
                 return 0
@@ -88,15 +91,18 @@ def main(argv=None):
                 _print_json(client.status()["models"])
                 return 0
             if args.ollama_command == "run":
-                answer = client.generate(args.model, args.prompt)
+                if not PolicyEngine().evaluate("local", "text-generation").allowed:
+                    raise ValueError("Local inference denied by policy.")
+                prompt = sys.stdin.read(1024 * 1024 + 1) if args.prompt_stdin else args.prompt
+                paths.require_ready()
+                answer = client.generate(args.model, prompt)
                 paths.require_ready()
                 StateStore(paths.state_dir / "openhybridai.sqlite3",
                            guard=lambda: paths.require_ready("state")).record_event(
                     "backend_validation", "completed",
                     details={
-                        "backend": "runtime:ollama",
-                        "evidence": "successful local inference",
-                        "model": args.model,
+                        "backend": client.validation_key,
+                        "evidence": "completed local inference response",
                     },
                 )
                 print(answer)
