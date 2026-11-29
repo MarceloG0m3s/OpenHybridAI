@@ -8,7 +8,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from openhybridai.api import make_server
 from openhybridai.resource_admission import ResourceAdmission, normalize_concurrency
@@ -351,7 +351,7 @@ class ResourceAPITests(unittest.TestCase):
         model = "test:tag"
 
         def connection_factory(host, port, **kwargs):
-            connection = Mock()
+            connection = MagicMock()
             def request(method, path, **kwargs):
                 requests.append(path)
                 if path == "/api/show":
