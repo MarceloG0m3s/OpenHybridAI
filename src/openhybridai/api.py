@@ -34,9 +34,11 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         super().__init__(*args, **kwargs)
 
     def server_close(self):
-        if self.resource_manager is not None:
-            self.resource_manager.close()
-        super().server_close()
+        try:
+            if self.resource_manager is not None:
+                self.resource_manager.close()
+        finally:
+            super().server_close()
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -251,14 +253,17 @@ def make_server(port=8765):
                     except (OllamaError, ValueError):
                         self._send_json(503, {"error": "Concurrent runtime validation failed."})
                         return
+                observed_at = epoch = None
                 if config["desktop_guard"]["enabled"]:
                     audit = {}
                     try:
                         if manager.enabled:
                             reasons, audit = manager.check(name, priority)
+                            observed_at = audit.pop("fresh_started_monotonic", None)
+                            epoch = audit.pop("observation_epoch", None)
                         else:
                             reasons = evaluate_guard(config, name, priority, collect_resources())
-                    except (OSError, ValueError):
+                    except Exception:
                         reasons = ["telemetry_unavailable"]
                     paths.require_ready()
                     store.record_event("desktop_guard", "deferred" if reasons else "allowed",
@@ -269,7 +274,14 @@ def make_server(port=8765):
                                               "reasons": reasons})
                         return
                 if parallel:
-                    reasons, reservation = admission.reserve(slot, name, audit.get("fresh_metrics", {}))
+                    reasons = manager.decision_reasons(observed_at, epoch)
+                    if reasons:
+                        store.record_event("resource_reservation", "declined",
+                                           details={"runtime": name, "priority": priority, "reasons": reasons})
+                        self._send_json(503, {"error": "Resource reservation declined.", "reasons": reasons})
+                        return
+                    reasons, reservation = admission.reserve(
+                        slot, name, audit.get("fresh_metrics", {}), observed_at=observed_at)
                     paths.require_ready()
                     store.record_event("resource_reservation", "declined" if reasons else "reserved",
                                        details={**reservation, "priority": priority})
@@ -279,6 +291,16 @@ def make_server(port=8765):
                 paths.require_ready()
                 if runtime is None:
                     runtime = client(name)
+                if manager.enabled:
+                    reasons = manager.decision_reasons(observed_at, epoch)
+                    if not reasons and parallel:
+                        reasons = admission.authorize_dispatch(slot, observed_at)
+                    if reasons:
+                        store.record_event("inference_dispatch", "declined",
+                                           details={"runtime": name, "priority": priority,
+                                                    "reasons": reasons})
+                        self._send_json(503, {"error": "Inference dispatch declined.", "reasons": reasons})
+                        return
                 try:
                     answer = runtime.generate(model, prompt)
                 except (OllamaError, ValueError) as exc:

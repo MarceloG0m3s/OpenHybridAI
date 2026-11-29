@@ -110,6 +110,33 @@ class ResourceAdmissionTests(unittest.TestCase):
         self.assertTrue(self.a.snapshot()["execution_state_uncertain"])
         self.assertFalse(self.a.acquire("foreground", "nvidia"))
 
+    def test_expired_reservation_and_dispatch_authorization(self):
+        self.assertTrue(self.a.acquire("foreground", "nvidia"))
+        expired = time.monotonic() - 6
+        self.assertIn("fresh_telemetry_expired",
+                      self.a.reserve("nvidia", "nvidia", metrics(), observed_at=expired)[0])
+        self.assertEqual(self.a.reserve("nvidia", "nvidia", metrics(),
+                                       observed_at=time.monotonic())[0], [])
+        self.assertEqual(self.a.authorize_dispatch("nvidia", expired),
+                         ["fresh_telemetry_expired"])
+        self.a.mark_uncertain()
+        self.assertEqual(self.a.authorize_dispatch("nvidia", time.monotonic()),
+                         ["execution_state_uncertain"])
+        self.a.release("nvidia")
+        self.assertEqual(self.a.snapshot()["reservations"], [])
+
+    def test_dispatch_authorization_is_single_use(self):
+        self.a.acquire("foreground", "nvidia")
+        self.a.reserve("nvidia", "nvidia", metrics())
+        self.assertEqual(self.a.authorize_dispatch("nvidia", time.monotonic()), [])
+        with self.assertRaises(RuntimeError):
+            self.a.authorize_dispatch("nvidia", time.monotonic())
+        self.a.release("nvidia")
+        self.a.acquire("foreground", "nvidia")
+        self.a.reserve("nvidia", "nvidia", metrics())
+        self.assertEqual(self.a.authorize_dispatch("nvidia", time.monotonic()), [])
+        self.a.release("nvidia")
+
     def test_priority_queue_head_and_reserved_pending_slot(self):
         a = ResourceAdmission(config(), wait_seconds=2)
         a.acquire("foreground", "nvidia")
@@ -257,6 +284,60 @@ class ResourceAPITests(unittest.TestCase):
             client.generate.assert_called_once()
         _, state = self.request("GET", "/v1/scheduler")
         self.assertTrue(state["execution_state_uncertain"])
+
+    def test_expiration_after_reservation_journal_prevents_dispatch(self):
+        client = self.client("nvidia", lambda *args: "never")
+        manager = self.server.resource_manager
+        original = StateStore.record_event
+        def record(store, event_type, status, *args, **kwargs):
+            result = original(store, event_type, status, *args, **kwargs)
+            if event_type == "resource_reservation" and status == "reserved":
+                manager.clock = lambda: time.monotonic() + 6
+            return result
+        with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.OllamaClient", return_value=client), \
+             patch.object(StateStore, "record_event", record):
+            status, body = self.infer("nvidia")
+            self.assertEqual(status, 503)
+            self.assertEqual(body["reasons"], ["fresh_telemetry_expired"])
+            client.generate.assert_not_called()
+        _, state = self.request("GET", "/v1/scheduler")
+        self.assertEqual(state["reservations"], [])
+
+    def test_failure_between_reservation_and_dispatch_prevents_second_generation(self):
+        second_reserved = threading.Event()
+        first_finished = threading.Event()
+        original = StateStore.record_event
+        def record(store, event_type, status, *args, **kwargs):
+            result = original(store, event_type, status, *args, **kwargs)
+            if (event_type == "resource_reservation" and status == "reserved"
+                    and kwargs["details"]["runtime"] == "amd"):
+                second_reserved.set()
+                if not first_finished.wait(3):
+                    raise RuntimeError("test synchronization timeout")
+            return result
+        def fail(*args):
+            if not second_reserved.wait(3):
+                raise RuntimeError("test synchronization timeout")
+            raise OllamaError("connection failed")
+        nvidia = self.client("nvidia", fail)
+        amd = self.client("amd", lambda *args: "never")
+        def factory(**settings):
+            return nvidia if settings["base_url"].endswith("11434") else amd
+        with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.OllamaClient", side_effect=factory), \
+             patch.object(StateStore, "record_event", record):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(self.infer, "nvidia")
+                second = pool.submit(self.infer, "amd")
+                try:
+                    self.assertEqual(first.result(timeout=5)[0], 503)
+                finally:
+                    first_finished.set()
+                status, body = second.result(timeout=5)
+                self.assertEqual(status, 503)
+                self.assertEqual(body["reasons"], ["execution_state_uncertain"])
+                amd.generate.assert_not_called()
 
     def test_unvalidated_runtime_never_generates(self):
         client = self.client("unknown", lambda *args: "never")

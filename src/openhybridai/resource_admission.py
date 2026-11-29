@@ -5,6 +5,7 @@ import time
 import uuid
 
 from .desktop_guard import _valid
+from .adaptive import fresh_observation
 from .scheduler import _PRIORITY, valid_priority
 
 _MIB = 1024 * 1024
@@ -54,6 +55,7 @@ class ResourceAdmission:
         self._queue = []
         self._sequence = 0
         self._uncertain = False
+        self._dispatching = set()
 
     def _eligible(self, slot):
         return (not self._uncertain and len(self._active) < 2
@@ -90,7 +92,7 @@ class ResourceAdmission:
                 self._queue.remove(ticket)
                 self._condition.notify_all()
 
-    def reserve(self, slot, runtime, metrics):
+    def reserve(self, slot, runtime, metrics, *, observed_at=None):
         """Atomically account for declared budgets against fresh guard readings."""
         with self._condition:
             if slot not in self._active or self._active[slot] is not None:
@@ -108,6 +110,8 @@ class ResourceAdmission:
             reasons = []
             if self._uncertain:
                 reasons.append("execution_state_uncertain")
+            if observed_at is not None and not fresh_observation(observed_at, time.monotonic()):
+                reasons.append("fresh_telemetry_expired")
             if not (_valid(total, 1) and _valid(available, 0, total)):
                 reasons.append("reservation_ram_unknown")
             elif available < needed_ram * _MIB:
@@ -131,6 +135,22 @@ class ResourceAdmission:
                 self._active[slot] = {"runtime": runtime, **budget, "reservation_id": reservation_id}
             return reasons, audit
 
+    def authorize_dispatch(self, slot, observed_at):
+        """Commit dispatch under the same lock as the uncertainty latch.
+
+        This is the last logical authorization, not atomic network transmission.
+        Already authorized work is not cancelled by later failures.
+        """
+        with self._condition:
+            if slot not in self._active or self._active[slot] is None or slot in self._dispatching:
+                raise RuntimeError("Invalid dispatch lifecycle.")
+            if self._uncertain:
+                return ["execution_state_uncertain"]
+            if not fresh_observation(observed_at, time.monotonic()):
+                return ["fresh_telemetry_expired"]
+            self._dispatching.add(slot)
+            return []
+
     def mark_uncertain(self):
         with self._condition:
             self._uncertain = True
@@ -141,6 +161,7 @@ class ResourceAdmission:
             if slot not in self._active:
                 raise RuntimeError("No active admission for runtime.")
             reservation = self._active.pop(slot)
+            self._dispatching.discard(slot)
             self._condition.notify_all()
             return reservation
 

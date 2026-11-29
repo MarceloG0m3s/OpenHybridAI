@@ -3,6 +3,7 @@ import json
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -137,6 +138,101 @@ class AdaptiveTests(unittest.TestCase):
         finally:
             manager.close()
         self.assertFalse(manager._thread.is_alive())
+
+    def test_unexpected_failure_invalidates_all_recovery_and_decisions(self):
+        for _ in range(3):
+            self.sample()
+        _, audit = self.manager.check("nvidia", "foreground")
+        self.read.side_effect = RuntimeError("private collector failure")
+        self.sample()
+        state = self.manager.status()
+        self.assertTrue(state["stale"])
+        for value in state["runtimes"].values():
+            self.assertEqual(value["healthy_samples"], 0)
+            self.assertEqual(value["last_pressure_reasons"], ["telemetry_unavailable"])
+        self.assertEqual(self.manager.decision_reasons(
+            audit["fresh_started_monotonic"], audit["observation_epoch"]),
+            ["telemetry_unavailable"])
+        reasons, failed = self.manager.check("amd", "foreground")
+        self.assertEqual(reasons, ["telemetry_unavailable"])
+        self.assertNotIn("private collector failure", json.dumps(failed))
+        self.read.side_effect = healthy
+        self.sample()
+        self.assertEqual(self.reasons(), ["adaptive_recovery_pending"])
+
+    def test_slow_observation_and_expired_decision(self):
+        self.sample()
+        _, audit = self.manager.check("nvidia", "foreground")
+        self.now += 6
+        self.assertEqual(self.manager.decision_reasons(
+            audit["fresh_started_monotonic"], audit["observation_epoch"]),
+            ["fresh_telemetry_expired"])
+        def slow():
+            self.now += 6
+            return healthy()
+        self.read.side_effect = slow
+        self.assertEqual(self.reasons("foreground"), ["telemetry_unavailable"])
+        self.assertTrue(self.manager.status()["stale"])
+
+    def test_timeout_does_not_spawn_duplicate_collectors_or_credit_late_result(self):
+        entered = threading.Event()
+        release = threading.Event()
+        def blocked():
+            entered.set()
+            release.wait(2)
+            return healthy()
+        read = Mock(side_effect=blocked)
+        manager = AdaptiveResourceManager(self.config, read)
+        try:
+            with patch("openhybridai.adaptive._COLLECTION_TIMEOUT", 0.05):
+                manager.sample_once()
+                self.assertTrue(entered.is_set())
+                self.assertTrue(manager.status()["stale"])
+                self.assertEqual(manager.check("nvidia", "foreground")[0],
+                                 ["telemetry_unavailable"])
+                read.assert_called_once()
+                release.set()
+                self.assertTrue(manager._inflight.wait(1))
+                self.assertTrue(manager.status()["stale"])
+                read.side_effect = healthy
+                manager.sample_once()
+                self.assertEqual(manager.status()["runtimes"]["nvidia"]["healthy_samples"], 1)
+        finally:
+            release.set()
+            manager.close()
+
+    def test_monitor_shutdown_with_blocked_collector(self):
+        entered = threading.Event()
+        release = threading.Event()
+        def blocked():
+            entered.set()
+            release.wait(2)
+            return healthy()
+        manager = AdaptiveResourceManager(self.config, blocked)
+        try:
+            with patch("openhybridai.adaptive._COLLECTION_TIMEOUT", 0.05), \
+                 patch("openhybridai.adaptive._CLOSE_TIMEOUT", 0.5):
+                manager.start()
+                self.assertTrue(entered.wait(1))
+                start = time.monotonic()
+                self.assertTrue(manager.close())
+                self.assertLess(time.monotonic() - start, 1)
+                self.assertFalse(manager._thread.is_alive())
+                self.assertFalse(manager._inflight.is_set())
+                self.assertEqual(manager.check("nvidia", "foreground")[0],
+                                 ["telemetry_unavailable"])
+        finally:
+            release.set()
+            if manager._inflight is not None:
+                manager._inflight.wait(1)
+            manager.close()
+
+    def test_failed_monitor_start_can_close(self):
+        with patch("openhybridai.adaptive.threading.Thread.start", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.manager.start()
+        self.assertIsNone(self.manager._thread)
+        self.assertTrue(self.manager.close())
 
     def test_settings_validation(self):
         for overrides in ({"adaptive_enabled": 1}, {"enabled": False},

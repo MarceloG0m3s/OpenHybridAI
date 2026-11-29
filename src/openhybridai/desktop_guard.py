@@ -72,7 +72,7 @@ def _object(value):
 
 def _thermal(gpu, settings, prefix):
     reasons = []
-    if gpu.get("status") not in {"available", "partial"}:
+    if gpu.get("status") not in ("available", "partial"):
         return [prefix + "_telemetry_unknown"]
     for metric, limit, mandatory in (
         ("temperature_c", "max_gpu_temperature_c", True),
@@ -137,7 +137,7 @@ def evaluate_guard(config, runtime, priority, snapshot):
         if desktop_address != target_address:
             reasons.extend(_thermal(desktop, settings, "desktop"))
         utilization = desktop.get("utilization_percent")
-        if desktop.get("status") not in {"available", "partial"} or not _valid(utilization, 0, 100):
+        if desktop.get("status") not in ("available", "partial") or not _valid(utilization, 0, 100):
             reasons.append("desktop_utilization_unknown")
         elif utilization >= settings["max_desktop_gpu_utilization_percent"]:
             reasons.append("desktop_utilization_high")
