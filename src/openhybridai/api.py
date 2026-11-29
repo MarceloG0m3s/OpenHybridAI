@@ -9,6 +9,7 @@ from . import __version__
 from .capabilities import CapabilityRegistry
 from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
+from .resources import collect_resources
 from .policy import PolicyEngine
 from .runtime import OllamaClient, OllamaError
 from .state import StateStore
@@ -96,7 +97,7 @@ def make_server(port=8765):
 
         def _get(self):
             route = urlsplit(self.path).path
-            if route not in {"/v1/storage", "/v1/system"}:
+            if route not in {"/v1/storage", "/v1/system", "/v1/resources"}:
                 paths.require_ready()
             if route == "/health":
                 self._send_json(200, {
@@ -104,6 +105,8 @@ def make_server(port=8765):
                 })
             elif route == "/v1/system":
                 self._send_json(200, discover_system().to_dict())
+            elif route == "/v1/resources":
+                self._send_json(200, collect_resources())
             elif route == "/v1/storage":
                 status = paths.status()
                 self._send_json(200 if status["ready"] else 503, status)

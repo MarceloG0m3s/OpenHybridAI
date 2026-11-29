@@ -87,6 +87,14 @@ Use `ollama runtimes` to probe all configured services and `ollama status --runt
 
 Each endpoint has an independent allowlist and historical validation keyed by endpoint/version. Named capabilities use runtime:ollama:{name}; the legacy capability name is unchanged for single-runtime configuration. A runtime name is a trusted operator label, not GPU identity attestation. Runtime probes are sequential; an unavailable service does not prevent reporting others. The API retains the existing single-inference limit per process across all runtimes. Automatic routing, GPU scheduling, cross-process limits, shared VRAM and desktop protection are not implemented by this change.
 
+### Hardware resource monitoring
+
+Use `resources status` for a fresh JSON snapshot, or `resources watch --samples 20 --interval 1` for bounded JSON lines. The local API also exposes GET /v1/resources. These read-only diagnostics do not require storage readiness, although API startup still requires it. No telemetry is automatically persisted.
+
+CPU utilization is estimated from aggregate /proc/stat counter deltas over a short interval; RAM and swap use /proc/meminfo. AMD amdgpu uses PCI sysfs and labeled hwmon sensors; NVIDIA uses nvidia-smi with a three-second subprocess timeout and PCI-address matching. Memory is in bytes, temperature in degrees Celsius, power in watts and utilization in percent. AMD power1_average is preferred to power1_input; NVIDIA power.draw follows driver semantics. Missing, unsupported or invalid metrics are null, not zero. Partial results are expected (e.g. NVIDIA hotspot and memory temperature are not queried).
+
+Snapshots are sequential, not atomic; timestamps delimit the collection, and watch sleeps between samples rather than promising an exact cadence. Polling may wake devices. GPU activity alone does not identify which process used it. No automatic GPU assignment, temperature cutoff, scheduling, tuning or Desktop Guard is implemented here.
+
 ## 5. Acceptance criteria
 
 - Diagnostics run without elevated privileges and do not modify the host.
@@ -189,6 +197,14 @@ A configuração legada de runtime único do Ollama permanece compatível. Para 
 Use `ollama runtimes` para consultar todos os serviços e `ollama status --runtime amd`, `ollama models --runtime amd` ou `ollama run --runtime amd --model qwen3:4b-instruct-2507-q4_K_M --prompt-stdin` para selecionar um deles. Omitir o seletor utiliza o padrão configurado; uma seleção inválida ou indisponível nunca aciona fallback. A API oferece GET /v1/runtimes e GET /v1/runtimes/ollama/{name}; POST /v1/inference aceita um identificador runtime opcional. O GET /v1/runtimes/ollama existente seleciona o padrão.
 
 Cada endpoint tem lista de autorização independente e validação histórica por endpoint/versão. Capacidades nomeadas usam runtime:ollama:{name}; o nome legado permanece na configuração de runtime único. O nome de um runtime é um rótulo confiável definido pelo operador, não uma comprovação da identidade da GPU. As consultas são sequenciais; um serviço indisponível não impede relatar os outros. A API mantém o limite existente de uma inferência por processo entre todos os runtimes. Roteamento automático, escalonamento de GPUs, limites entre processos, VRAM compartilhada e proteção do desktop não são implementados por esta alteração.
+
+### Monitoramento de recursos de hardware
+
+Use `resources status` para obter uma amostra JSON atual, ou `resources watch --samples 20 --interval 1` para uma sequência limitada de linhas JSON. A API local também oferece GET /v1/resources. Esses diagnósticos somente de leitura não exigem armazenamento pronto, embora a inicialização da API ainda o exija. Nenhuma telemetria é persistida automaticamente.
+
+A utilização da CPU é estimada pela diferença dos contadores agregados de /proc/stat em um intervalo curto; RAM e swap usam /proc/meminfo. AMD amdgpu utiliza sysfs PCI e sensores hwmon rotulados; NVIDIA utiliza nvidia-smi com timeout de três segundos e correspondência por endereço PCI. Memória em bytes, temperatura em graus Celsius, potência em watts e utilização em porcentagem. AMD prioriza power1_average sobre power1_input; NVIDIA power.draw segue a semântica do driver. Métricas ausentes, incompatíveis ou inválidas são null, não zero. Resultados parciais são esperados (por exemplo, hotspot e temperatura de memória NVIDIA não são consultados).
+
+As amostras são sequenciais, não atômicas; os timestamps delimitam a coleta, e watch aguarda entre amostras sem prometer cadência exata. Consultas podem despertar dispositivos. Atividade da GPU não identifica por si só qual processo a utilizou. Esta alteração não implementa atribuição automática de GPU, corte térmico, escalonamento, ajustes ou Desktop Guard.
 
 ## 5. Critérios de aceitação
 

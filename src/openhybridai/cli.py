@@ -3,12 +3,14 @@
 import argparse
 import json
 import sys
+import time
 
 from . import __version__
 from .api import serve
 from .capabilities import CapabilityRegistry
 from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
+from .resources import collect_resources
 from .runtime import OllamaClient, OllamaError
 from .policy import PolicyEngine
 from .state import StateStore
@@ -27,6 +29,12 @@ def build_parser():
     parser.add_argument("--version", action="version", version=f"OpenHybridAI {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="Run read-only workstation diagnostics.")
+    resources = commands.add_parser("resources", help="Read hardware telemetry without changing the host.")
+    resource_commands = resources.add_subparsers(dest="resource_command", required=True)
+    resource_commands.add_parser("status", help="Print a fresh resource snapshot.")
+    watch = resource_commands.add_parser("watch", help="Print a bounded sequence of JSON snapshots.")
+    watch.add_argument("--samples", type=int, default=10)
+    watch.add_argument("--interval", type=float, default=1.0)
     storage = commands.add_parser("storage", help="Inspect storage configuration.")
     storage.add_subparsers(dest="storage_command", required=True).add_parser(
         "status", help="Show configured paths without changing disks."
@@ -51,6 +59,17 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "resources":
+            if args.resource_command == "status":
+                _print_json(collect_resources())
+            else:
+                if not 1 <= args.samples <= 300 or not 0.5 <= args.interval <= 60:
+                    raise ValueError("Watch requires 1-300 samples and a 0.5-60 second interval.")
+                for index in range(args.samples):
+                    print(json.dumps(collect_resources(), ensure_ascii=False), flush=True)
+                    if index + 1 < args.samples:
+                        time.sleep(args.interval)
+            return 0
         paths = StoragePaths.from_environment()
         if args.command == "storage":
             status = paths.status()
@@ -121,6 +140,8 @@ def main(argv=None):
         if args.command == "serve":
             serve(args.port)
             return 0
+    except KeyboardInterrupt:
+        return 130
     except (OllamaError, ValueError, OSError) as exc:
         print(f"OpenHybridAI: {exc}", file=sys.stderr)
         return 1
