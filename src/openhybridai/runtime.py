@@ -62,8 +62,10 @@ class OllamaClient:
                 for item in models
                 if isinstance(item, dict) and item.get("name")
             ],
-            "validated": False,
-            "validation_note": "API availability is not proof of successful inference.",
+            "validation_note": (
+                "API availability alone does not validate inference. "
+                "A successful local inference is recorded separately in the capability registry."
+            ),
         }
 
     def generate(self, model: str, prompt: str) -> str:

@@ -35,9 +35,9 @@ Deliver the smallest usable local-first foundation for a Linux AI workstation. T
 
 The application must not depend on a particular disk device name or require a dedicated backup disk to build, run, or test the MVP.
 
-Default paths use per-user Linux directories. Configuration, persistent state, and AI assets must be configurable independently. A later mounted volume can be added by configuring the relevant paths and migrating data through a documented, verified procedure.
+Default paths use per-user Linux directories. Configuration, persistent state, and AI assets must be configurable independently. If a separate data volume is added later, its mount and target paths can be configured without changing the application architecture.
 
-The application must never format a disk, repartition storage, or move user data automatically. A backup is recommended before migration, but an external backup disk is not a prerequisite for MVP development.
+The MVP does not implement backup or restore automation. A dedicated backup disk can be introduced at any stage as a separate optional backup target, but that will require a later, explicit backup/restore implementation and validation. The application must never format a disk, repartition storage, or move user data automatically. The absence of that disk does not block MVP development.
 
 ## 5. Acceptance criteria
 
@@ -90,9 +90,9 @@ Entregar a menor base utilizável local-first para uma estação Linux voltada �
 
 A aplicação não poderá depender do nome de um dispositivo de armazenamento específico nem exigir um HD dedicado para backup para desenvolver, executar ou testar o MVP.
 
-Os caminhos padrão utilizarão diretórios Linux do próprio usuário. Configuração, estado persistente e ativos de IA deverão permitir destinos configuráveis de forma independente. Um volume montado posteriormente poderá ser adicionado por meio da configuração dos caminhos relevantes e da migração dos dados através de um procedimento documentado e verificado.
+Os caminhos padrão utilizarão diretórios Linux do próprio usuário. Configuração, estado persistente e ativos de IA deverão permitir destinos configuráveis de forma independente. Se um volume de dados separado for adicionado posteriormente, seus pontos de montagem e caminhos de destino poderão ser configurados sem alterar a arquitetura da aplicação.
 
-A aplicação nunca deverá formatar discos, reparticionar armazenamento ou mover dados do usuário automaticamente. Recomenda-se realizar backup antes de uma migração, mas um HD externo de backup não é pré-requisito para o desenvolvimento do MVP.
+O MVP não implementa automação de backup ou restauração. Um HD dedicado para backup poderá ser integrado em qualquer etapa como destino opcional, mas isso exigirá uma implementação e validação específicas de backup/restauração em uma etapa posterior. A aplicação nunca deverá formatar discos, reparticionar armazenamento ou mover dados do usuário automaticamente. A ausência desse HD não bloqueia o desenvolvimento do MVP.
 
 ## 5. Critérios de aceitação
 

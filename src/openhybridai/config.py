@@ -8,7 +8,6 @@ from .storage import StoragePaths
 DEFAULT_CONFIG = {
     "execution": {"mode": "local-only", "cloud_enabled": False},
     "ollama": {"base_url": os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")},
-    "scheduler": {"max_pending": 100, "max_concurrent": 1},
 }
 
 
@@ -25,7 +24,7 @@ def load_config(paths=None):
         raise ValueError("Configuration root must be a JSON object.")
     merged = json.loads(json.dumps(DEFAULT_CONFIG))
     for section, values in loaded.items():
-        if section in {"execution", "ollama", "scheduler"} and not isinstance(values, dict):
+        if section in {"execution", "ollama"} and not isinstance(values, dict):
             raise ValueError(f"Configuration section '{section}' must be an object.")
         if isinstance(values, dict) and isinstance(merged.get(section), dict):
             merged[section].update(values)
