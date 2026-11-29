@@ -55,6 +55,18 @@ Replace the examples with local mount paths and filesystem UUIDs. Keep this envi
 
 Limitations: checks are point-in-time, not a guarantee against sudden device failure or unmount between a check and I/O. This does not guard direct Podman/Ollama invocations or arbitrary host writes; runtime deployment needs its own mount dependencies. It is not a backup system or a SMART health monitor. Do not omit the local startup environment when launching the project.
 
+### Local inference security
+
+Use a trusted loopback Ollama service with cloud disabled. In the local config.json, explicitly authorize installed GGUF models, for example:
+
+```json
+{"ollama":{"base_url":"http://127.0.0.1:11434","allowed_models":["qwen3:4b-instruct-2507-q4_K_M"]}}
+```
+
+The default allowlist is empty. Only explicit simple name:tag entries are supported. Direct literal loopback HTTP connections bypass proxies and never follow redirects. Model listing and metadata are checked before sending prompts, and completed matching nonempty responses are required for historical endpoint/version validation. Use --prompt-stdin rather than --prompt for sensitive text (avoid embedding secrets in shell history). The API accepts only numeric loopback Host headers, rejects browser Origin headers and non-JSON inference, limits active handlers to eight and concurrent inference to one per API process. Excess connections can be closed. Metadata requests use a five-second socket timeout; generation uses 300 seconds, not an absolute wall-clock deadline.
+
+Limitations: trust the local service and its configuration; model names and metadata do not cryptographically authenticate model weights, and model replacement between checks is possible. This is not an outbound network sandbox, authentication system, or global scheduler. Direct Ollama access and other CLI processes are outside the API concurrency limit. Historical validation does not attest GPU execution or current hardware identity, and can become stale after runtime replacement at the same endpoint/version. No new host changes are required by this patch.
+
 ## 5. Acceptance criteria
 
 - Diagnostics run without elevated privileges and do not modify the host.
@@ -125,6 +137,18 @@ PYTHONPATH=src python3 -m openhybridai storage status
 Substitua os exemplos pelos caminhos e UUIDs dos sistemas de arquivos locais. Mantenha esse ambiente em uma configuração local de inicialização confiável, fora dos volumes protegidos. A instalação padrão no diretório do usuário não exige outro disco; locais fora do diretório do usuário exigem identidades explícitas das montagens. Para locais montados separadamente dentro do diretório do usuário, configure também a proteção. O guard usa o `findmnt` do util-linux no Linux, verifica pontos de montagem exatos, UUIDs, montagens aninhadas, estado somente leitura e permissões de acesso, e bloqueia operações inseguras. A consulta de status é somente leitura e retorna código diferente de zero quando bloqueada. A inicialização do serviço, inferência e acesso ao SQLite verificam novamente os requisitos configurados. Montagens ausentes ou divergentes nunca são montadas automaticamente nem substituídas por um destino alternativo. O disco opcional de backup não é uma função obrigatória.
 
 Limitações: as verificações são pontuais, não garantem proteção contra falha repentina do dispositivo ou desmontagem entre a verificação e a operação de E/S. A proteção não cobre chamadas diretas ao Podman/Ollama nem escritas arbitrárias no sistema; a implantação do runtime precisa de dependências de montagem próprias. Não é um sistema de backup nem um monitor SMART. Não omita o ambiente local de inicialização ao executar o projeto.
+
+### Segurança da inferência local
+
+Use um serviço Ollama confiável no loopback, com a nuvem desabilitada. No config.json local, autorize explicitamente os modelos GGUF instalados, por exemplo:
+
+```json
+{"ollama":{"base_url":"http://127.0.0.1:11434","allowed_models":["qwen3:4b-instruct-2507-q4_K_M"]}}
+```
+
+A lista de autorização padrão é vazia. Apenas nomes simples explícitos nome:tag são aceitos. Conexões HTTP diretas com endereços literais de loopback ignoram proxies e não seguem redirecionamentos. A lista e os metadados dos modelos são verificados antes do envio de prompts; respostas concluídas, correspondentes ao modelo e não vazias são necessárias para a validação histórica por endpoint e versão. Use --prompt-stdin em vez de --prompt para textos sensíveis (evite inserir segredos no histórico do shell). A API aceita somente cabeçalhos Host de loopback numérico, rejeita cabeçalhos Origin de navegadores e inferência sem JSON, limita os handlers ativos a oito e a inferência concorrente a uma por processo da API. Conexões excedentes podem ser encerradas. Solicitações de metadados usam timeout de socket de cinco segundos; a geração usa 300 segundos, não um prazo absoluto.
+
+Limitações: confie no serviço local e em sua configuração; nomes e metadados não autenticam criptograficamente os pesos, e o modelo pode ser substituído entre verificações. Isso não é um isolamento de rede de saída, sistema de autenticação ou escalonador global. Acesso direto ao Ollama e outros processos CLI estão fora do limite de concorrência da API. A validação histórica não comprova execução na GPU nem a identidade atual do hardware e pode ficar desatualizada após substituição do runtime no mesmo endpoint e versão. Esta alteração não exige novas mudanças no sistema hospedeiro.
 
 ## 5. Critérios de aceitação
 

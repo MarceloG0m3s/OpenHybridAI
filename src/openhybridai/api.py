@@ -1,6 +1,7 @@
 """Loopback-only HTTP API for local diagnostics and inference."""
 
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -17,6 +18,31 @@ from .storage_guard import StorageGuardError
 _MAX_BODY_BYTES = 1024 * 1024
 
 
+class BoundedHTTPServer(ThreadingHTTPServer):
+    """Bound active handler threads; close excess connections."""
+
+    def __init__(self, *args, **kwargs):
+        self.slots = threading.BoundedSemaphore(8)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
+
 def make_server(port=8765):
     if not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535.")
@@ -26,8 +52,26 @@ def make_server(port=8765):
     store = StateStore(paths.state_dir / "openhybridai.sqlite3",
                        guard=lambda: paths.require_ready("state"))
 
+    inference_slot = threading.BoundedSemaphore(1)
+
+    def client():
+        return OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"])
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "OpenHybridAI/" + __version__
+
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(10)
+
+        def _trusted_request(self):
+            expected = f"127.0.0.1:{self.server.server_port}"
+            if (self.headers.get_all("Host") != [expected]
+                    or self.headers.get("Origin") is not None
+                    or self.headers.get("Transfer-Encoding") is not None):
+                self._send_json(403, {"error": "Untrusted local request."})
+                return False
+            return True
 
         def log_message(self, _format, *_args):
             return
@@ -42,6 +86,8 @@ def make_server(port=8765):
             self.wfile.write(body)
 
         def do_GET(self):
+            if not self._trusted_request():
+                return
             try:
                 self._get()
             except StorageGuardError as exc:
@@ -62,13 +108,13 @@ def make_server(port=8765):
                 self._send_json(200 if status["ready"] else 503, status)
             elif route == "/v1/runtimes/ollama":
                 try:
-                    self._send_json(200, OllamaClient(config["ollama"]["base_url"]).status())
+                    self._send_json(200, client().status())
                 except (OllamaError, ValueError) as exc:
                     self._send_json(503, {"state": "unavailable", "error": str(exc)})
             elif route == "/v1/capabilities":
                 system = discover_system()
                 try:
-                    ollama = OllamaClient(config["ollama"]["base_url"]).status()
+                    ollama = client().status()
                 except (OllamaError, ValueError) as exc:
                     ollama = {"state": "unavailable", "error": str(exc)}
                 registry = CapabilityRegistry.from_discovery(
@@ -81,6 +127,8 @@ def make_server(port=8765):
                 self._send_json(404, {"error": "Endpoint not found."})
 
         def do_POST(self):
+            if not self._trusted_request():
+                return
             try:
                 self._post()
             except StorageGuardError as exc:
@@ -89,6 +137,10 @@ def make_server(port=8765):
         def _post(self):
             if urlsplit(self.path).path != "/v1/inference":
                 self._send_json(404, {"error": "Endpoint not found."})
+                return
+            if (self.headers.get_content_type() != "application/json"
+                    or len(self.headers.get_all("Content-Length", [])) != 1):
+                self._send_json(400, {"error": "Expected JSON and one Content-Length."})
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -100,11 +152,18 @@ def make_server(port=8765):
                 return
             try:
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+            except (UnicodeDecodeError, json.JSONDecodeError, TimeoutError):
                 self._send_json(400, {"error": "Request body must be valid UTF-8 JSON."})
                 return
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
+                return
+            if set(payload) - {"model", "prompt", "provider"}:
+                self._send_json(400, {"error": "Unsupported inference fields."})
+                return
+            provider = payload.get("provider", "local")
+            if provider != "local":
+                self._send_json(403, {"error": "Only local execution is allowed."})
                 return
             model, prompt = payload.get("model"), payload.get("prompt")
             if not isinstance(model, str) or not isinstance(prompt, str):
@@ -115,31 +174,29 @@ def make_server(port=8765):
             if not decision.allowed:
                 self._send_json(403, {"error": decision.reason})
                 return
-            try:
-                answer = OllamaClient(config["ollama"]["base_url"]).generate(model, prompt)
-            except (OllamaError, ValueError) as exc:
-                store.record_event(
-                    "inference", "failed", details={"model": model, "provider": "local"}
-                )
-                self._send_json(503, {"error": str(exc)})
+            if not inference_slot.acquire(blocking=False):
+                self._send_json(503, {"error": "Local inference is busy."})
                 return
-            paths.require_ready()
-            store.record_event(
-                "inference", "completed", details={"model": model, "provider": "local"}
-            )
-            store.record_event(
-                "backend_validation", "completed",
-                details={
-                    "backend": "runtime:ollama",
-                    "evidence": "successful local inference",
-                    "model": model,
-                },
-            )
-            self._send_json(
-                200, {"provider": "local", "model": model, "response": answer}
-            )
+            try:
+                runtime = client()
+                try:
+                    answer = runtime.generate(model, prompt)
+                except (OllamaError, ValueError) as exc:
+                    store.record_event("inference", "failed", details={"provider": "local"})
+                    self._send_json(503, {"error": str(exc)})
+                    return
+                paths.require_ready()
+                store.record_event("inference", "completed", details={"provider": "local"})
+                store.record_event(
+                    "backend_validation", "completed",
+                    details={"backend": runtime.validation_key,
+                             "evidence": "completed local inference response"},
+                )
+                self._send_json(200, {"provider": "local", "model": model, "response": answer})
+            finally:
+                inference_slot.release()
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return BoundedHTTPServer(("127.0.0.1", port), Handler)
 
 
 def serve(port=8765):

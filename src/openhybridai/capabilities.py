@@ -75,7 +75,8 @@ class CapabilityRegistry:
         if ollama_status and ollama_status.get("state") == "available":
             state = (
                 CapabilityState.VALIDATED
-                if "runtime:ollama" in validated
+                if ollama_status.get("validation_key") in validated
+                and isinstance(ollama_status.get("validation_key"), str)
                 else CapabilityState.AVAILABLE
             )
             details = {
@@ -83,6 +84,6 @@ class CapabilityRegistry:
                 "model_count": ollama_status.get("model_count", 0),
             }
             if state is CapabilityState.VALIDATED:
-                details["validation_evidence"] = "Successful local inference recorded."
+                details["validation_evidence"] = "Historical successful inference for this endpoint and version; GPU not verified."
             registry.add("runtime:ollama", "inference-runtime", state, details)
         return registry

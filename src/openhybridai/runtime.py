@@ -1,82 +1,136 @@
-"""Local Ollama adapter. It never downloads models or contacts remote hosts."""
+"""Local-only Ollama adapter. The configured loopback service must be trusted."""
 
+import http.client
 import json
+import math
 import os
-from urllib.error import HTTPError, URLError
+import re
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+
+_MAX_RESPONSE = 2 * 1024 * 1024
+_MAX_PROMPT = 1024 * 1024
+_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+_VERSION = re.compile(r"[0-9][A-Za-z0-9.+-]{0,63}")
 
 
 class OllamaError(RuntimeError):
     """Raised when the local Ollama service cannot complete a request."""
 
 
+def local_model_name(name):
+    return (isinstance(name, str) and _MODEL.fullmatch(name) is not None
+            and not name.lower().endswith((":cloud", "-cloud")))
+
+
+def _remote(item):
+    return bool(item.get("remote_host") or item.get("remote_model"))
+
+
 class OllamaClient:
-    def __init__(self, base_url=None, timeout=5.0):
-        raw_url = base_url or os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+    def __init__(self, base_url=None, timeout=300.0, allowed_models=()):
+        raw_url = base_url if base_url is not None else os.environ.get(
+            "OLLAMA_HOST", "http://127.0.0.1:11434")
+        if not isinstance(raw_url, str) or not raw_url or any(
+                char.isspace() or ord(char) < 32 for char in raw_url):
+            raise ValueError("Invalid Ollama endpoint.")
         if "://" not in raw_url:
             raw_url = "http://" + raw_url
         parsed = urlsplit(raw_url)
-        if parsed.scheme not in {"http", "https"}:
-            raise ValueError("Ollama URL must use HTTP or HTTPS.")
-        if parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
-            raise ValueError("Only a loopback Ollama endpoint is allowed in this MVP.")
-        if parsed.username or parsed.password or parsed.path not in {"", "/"}:
-            raise ValueError("Ollama URL must not contain credentials or a path.")
-        self.base_url = f"{parsed.scheme}://{parsed.netloc}"
+        if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1"}
+                or parsed.username is not None or parsed.password is not None
+                or parsed.path not in {"", "/"} or "?" in raw_url or "#" in raw_url):
+            raise ValueError("Only literal loopback HTTP Ollama endpoints are allowed.")
+        port = parsed.port
+        if port is None or not 1 <= port <= 65535:
+            raise ValueError("An explicit valid Ollama port is required.")
+        if not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or not 0 < timeout <= 600:
+            raise ValueError("Ollama timeout must be between 0 and 600 seconds.")
+        if not isinstance(allowed_models, (tuple, list)) or not all(
+                local_model_name(name) for name in allowed_models):
+            raise ValueError("Allowed models must be explicit local name:tag entries.")
+        self.host, self.port = parsed.hostname, port
+        self.base_url = f"http://{parsed.netloc}"
         self.timeout = timeout
+        self.allowed_models = frozenset(allowed_models)
+        self.validation_key = None
 
     def _request(self, path, payload=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
-        request = Request(
-            self.base_url + path,
-            data=data,
-            headers={"Content-Type": "application/json"},
-            method="GET" if data is None else "POST",
-        )
+        # Direct HTTP connections do not consult proxy variables or follow redirects.
+        connection = http.client.HTTPConnection(
+            self.host, self.port,
+            timeout=self.timeout if path == "/api/generate" else 5.0)
         try:
-            with urlopen(request, timeout=self.timeout) as response:
-                body = response.read(2 * 1024 * 1024)
-        except HTTPError as exc:
-            raise OllamaError(f"Ollama returned HTTP {exc.code}.") from exc
-        except (URLError, TimeoutError, OSError) as exc:
-            raise OllamaError("Cannot reach local Ollama at " + self.base_url) from exc
+            connection.request("GET" if data is None else "POST", path, body=data,
+                               headers={"Content-Type": "application/json"})
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise OllamaError(f"Ollama returned HTTP {response.status}.")
+                body = response.read(_MAX_RESPONSE + 1)
+        except (OSError, http.client.HTTPException) as exc:
+            raise OllamaError("Local Ollama connection failed or timed out.") from exc
+        finally:
+            connection.close()
+        if len(body) > _MAX_RESPONSE:
+            raise OllamaError("Ollama response exceeded the size limit.")
         try:
             result = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise OllamaError("Ollama returned an invalid JSON response.") from exc
-        if not isinstance(result, dict):
-            raise OllamaError("Ollama returned an unexpected response.")
+            raise OllamaError("Ollama returned invalid JSON.") from exc
+        if not isinstance(result, dict) or result.get("error"):
+            raise OllamaError("Ollama returned an unsuccessful response.")
         return result
 
+    def _version(self):
+        version = self._request("/api/version").get("version")
+        if not isinstance(version, str) or not _VERSION.fullmatch(version):
+            raise OllamaError("Ollama returned an invalid version.")
+        return version
+
+    def _key(self, version):
+        return f"runtime:ollama:{self.base_url}:{version}"
+
+    def _models(self):
+        models = self._request("/api/tags").get("models")
+        if not isinstance(models, list):
+            raise OllamaError("Ollama returned an invalid model list.")
+        return [item["name"] for item in models
+                if isinstance(item, dict) and local_model_name(item.get("name"))
+                and not _remote(item)]
+
     def status(self):
-        version = self._request("/api/version")
-        tags = self._request("/api/tags")
-        models = tags.get("models", [])
-        return {
-            "state": "available",
-            "version": version.get("version"),
-            "model_count": len(models) if isinstance(models, list) else 0,
-            "models": [
-                item.get("name")
-                for item in models
-                if isinstance(item, dict) and item.get("name")
-            ],
-            "validation_note": (
-                "API availability alone does not validate inference. "
-                "A successful local inference is recorded separately in the capability registry."
-            ),
-        }
+        version = self._version()
+        models = self._models()
+        return {"state": "available", "version": version,
+                "model_count": len(models), "models": models,
+                "authorized_models": sorted(set(models) & self.allowed_models),
+                "validation_key": self._key(version),
+                "validation_note": "Availability is not proof of inference or GPU execution."}
 
     def generate(self, model: str, prompt: str) -> str:
-        if not model.strip():
-            raise ValueError("A model name is required.")
-        if not prompt.strip():
+        self.validation_key = None
+        if not local_model_name(model):
+            raise ValueError("An explicit local model name:tag is required.")
+        if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("A non-empty prompt is required.")
-        result = self._request(
-            "/api/generate", {"model": model, "prompt": prompt, "stream": False}
-        )
+        if len(prompt.encode("utf-8")) > _MAX_PROMPT:
+            raise ValueError("Prompt exceeds the size limit.")
+        if model not in self.allowed_models:
+            raise ValueError("Model is not explicitly authorized.")
+        version = self._version()
+        if model not in self._models():
+            raise OllamaError("Authorized model is not installed locally.")
+        info = self._request("/api/show", {"model": model})
+        details = info.get("details")
+        if (_remote(info) or not isinstance(details, dict)
+                or details.get("format") != "gguf"):
+            raise OllamaError("Model metadata does not identify a local GGUF model.")
+        result = self._request("/api/generate",
+                               {"model": model, "prompt": prompt, "stream": False})
         response = result.get("response")
-        if not isinstance(response, str):
-            raise OllamaError("Ollama response did not contain generated text.")
+        if (_remote(result) or result.get("done") is not True
+                or result.get("model") != model
+                or not isinstance(response, str) or not response.strip()):
+            raise OllamaError("Ollama did not return a completed local text response.")
+        self.validation_key = self._key(version)
         return response

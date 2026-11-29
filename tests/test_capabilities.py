@@ -22,7 +22,8 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(states["tool:rocminfo"], CapabilityState.AVAILABLE.value)
 
     def test_ollama_requires_successful_inference_to_be_validated(self):
-        status = {"state": "available", "version": "0.1", "model_count": 1}
+        status = {"state": "available", "version": "0.1", "model_count": 1,
+                  "validation_key": "runtime:ollama:http://127.0.0.1:11434:0.1"}
         registry = CapabilityRegistry.from_discovery(self.system, status)
         states = {
             item["name"]: item["state"]
@@ -30,7 +31,7 @@ class CapabilityTests(unittest.TestCase):
         }
         self.assertEqual(states["runtime:ollama"], CapabilityState.AVAILABLE.value)
         validated = CapabilityRegistry.from_discovery(
-            self.system, status, {"runtime:ollama"}
+            self.system, status, {status["validation_key"]}
         )
         states = {
             item["name"]: item["state"]
