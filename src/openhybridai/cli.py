@@ -44,9 +44,20 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    paths = StoragePaths.from_environment()
-    config = load_config(paths)
     try:
+        paths = StoragePaths.from_environment()
+        if args.command == "storage":
+            status = paths.status()
+            _print_json(status)
+            return 0 if status["ready"] else 1
+        if args.command == "doctor":
+            status = paths.status()
+            if not status["ready"]:
+                _print_json({"version": __version__, "system": discover_system().to_dict(),
+                             "storage": status, "execution": {"mode": "local-only", "cloud_enabled": False}})
+                return 1
+        paths.require_ready()
+        config = load_config(paths)
         if args.command == "doctor":
             system = discover_system()
             try:
@@ -55,7 +66,8 @@ def main(argv=None):
                 ollama = {"state": "unavailable", "error": str(exc)}
             database = paths.state_dir / "openhybridai.sqlite3"
             validated = (
-                StateStore(database).validated_backends() if database.exists() else set()
+                StateStore(database, guard=lambda: paths.require_ready("state"),
+                           read_only=True).validated_backends() if database.exists() else set()
             )
             registry = CapabilityRegistry.from_discovery(system, ollama, validated)
             _print_json({
@@ -67,9 +79,6 @@ def main(argv=None):
                 "execution": {"mode": "local-only", "cloud_enabled": False},
             })
             return 0
-        if args.command == "storage":
-            _print_json(paths.status())
-            return 0
         if args.command == "ollama":
             client = OllamaClient(config["ollama"]["base_url"])
             if args.ollama_command == "status":
@@ -80,7 +89,9 @@ def main(argv=None):
                 return 0
             if args.ollama_command == "run":
                 answer = client.generate(args.model, args.prompt)
-                StateStore(paths.state_dir / "openhybridai.sqlite3").record_event(
+                paths.require_ready()
+                StateStore(paths.state_dir / "openhybridai.sqlite3",
+                           guard=lambda: paths.require_ready("state")).record_event(
                     "backend_validation", "completed",
                     details={
                         "backend": "runtime:ollama",

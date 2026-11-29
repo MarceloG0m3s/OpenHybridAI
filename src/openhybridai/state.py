@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import contextmanager, closing
 from pathlib import Path
 
 _SENSITIVE_KEYS = {
@@ -22,10 +23,15 @@ def _reject_sensitive_details(value):
 
 
 class StateStore:
-    def __init__(self, database_path: Path):
+    def __init__(self, database_path: Path, *, guard=None, read_only=False):
         self.database_path = Path(database_path)
+        self.guard = guard
+        self.read_only = read_only
+        self._check()
+        if read_only:
+            return
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.database_path) as connection:
+        with self._connect() as connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,11 +43,29 @@ class StateStore:
                 )"""
             )
 
+    def _check(self):
+        if self.guard is not None:
+            self.guard()
+        if self.database_path.is_symlink():
+            raise ValueError("State database must not be a symbolic link.")
+
+    @contextmanager
+    def _connect(self):
+        self._check()
+        if self.read_only:
+            connection = sqlite3.connect(self.database_path.absolute().as_uri() + "?mode=ro", uri=True)
+        else:
+            connection = sqlite3.connect(self.database_path)
+        with closing(connection), connection:
+            yield connection
+
     def record_event(self, event_type, status, workload_id=None, details=None):
+        if self.read_only:
+            raise ValueError("State database is read-only.")
         safe_details = details or {}
         _reject_sensitive_details(safe_details)
         serialized = json.dumps(safe_details, ensure_ascii=False, sort_keys=True)
-        with sqlite3.connect(self.database_path) as connection:
+        with self._connect() as connection:
             connection.execute(
                 """INSERT INTO events (event_type, status, workload_id, details_json)
                    VALUES (?, ?, ?, ?)""",
@@ -51,7 +75,7 @@ class StateStore:
     def recent_events(self, limit=50):
         if limit < 1 or limit > 500:
             raise ValueError("Event limit must be between 1 and 500.")
-        with sqlite3.connect(self.database_path) as connection:
+        with self._connect() as connection:
             rows = connection.execute(
                 """SELECT id, created_at, event_type, status, workload_id, details_json
                    FROM events ORDER BY id DESC LIMIT ?""",
@@ -66,7 +90,7 @@ class StateStore:
         ]
 
     def validated_backends(self):
-        with sqlite3.connect(self.database_path) as connection:
+        with self._connect() as connection:
             rows = connection.execute(
                 """SELECT details_json FROM events
                    WHERE event_type = 'backend_validation' AND status = 'completed'
