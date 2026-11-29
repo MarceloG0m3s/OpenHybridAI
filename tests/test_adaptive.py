@@ -291,11 +291,17 @@ class AdaptiveAPITests(unittest.TestCase):
             manager.sample_once()
             _, state = self.request("GET", "/v1/desktop-guard")
             self.assertEqual(state["runtimes"]["nvidia"]["healthy_samples"], 2)
-            client.return_value.generate.return_value = "private-test-answer"
+            def generate(model, prompt, *, before_send):
+                before_send()
+                return "private-test-answer"
+            client.return_value.generate.side_effect = generate
             client.return_value.validation_key = "test-backend"
             status, _ = self.request("POST", "/v1/inference", payload)
             self.assertEqual(status, 200)
-            client.return_value.generate.assert_called_once_with("test:tag", "private-test-text")
+            client.return_value.generate.assert_called_once()
+            self.assertEqual(client.return_value.generate.call_args.args,
+                             ("test:tag", "private-test-text"))
+            self.assertTrue(callable(client.return_value.generate.call_args.kwargs["before_send"]))
         _, body = self.request("GET", "/v1/events")
         guards = [e for e in body["events"] if e["event_type"] == "desktop_guard"]
         self.assertEqual([e["status"] for e in guards], ["allowed", "deferred"])
