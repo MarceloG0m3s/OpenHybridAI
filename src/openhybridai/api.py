@@ -17,7 +17,7 @@ from .router import route_local, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
 from .resource_admission import ResourceAdmission
 from .policy import PolicyEngine
-from .runtime import OllamaClient, OllamaError
+from .runtime import OllamaClient, OllamaError, DispatchRefused
 from .state import StateStore
 from .storage import StoragePaths
 from .storage_guard import StorageGuardError
@@ -293,25 +293,46 @@ def make_server(port=8765):
                     runtime = client(name)
                 if manager.enabled:
                     reasons = manager.decision_reasons(observed_at, epoch)
-                    if not reasons and parallel:
-                        reasons = admission.authorize_dispatch(slot, observed_at)
+                    if not reasons and parallel and admission.snapshot()["execution_state_uncertain"]:
+                        reasons = ["execution_state_uncertain"]
                     if reasons:
                         store.record_event("inference_dispatch", "declined",
                                            details={"runtime": name, "priority": priority,
                                                     "reasons": reasons})
                         self._send_json(503, {"error": "Inference dispatch declined.", "reasons": reasons})
                         return
+                dispatch_committed = False
+
+                def before_send():
+                    nonlocal dispatch_committed
+                    paths.require_ready()
+                    reasons = manager.commit_decision(
+                        observed_at, epoch,
+                        (lambda: admission.authorize_dispatch(slot, observed_at)) if parallel else None)
+                    if reasons:
+                        raise DispatchRefused(reasons)
+                    dispatch_committed = True
+
                 try:
-                    answer = runtime.generate(model, prompt)
+                    if manager.enabled:
+                        answer = runtime.generate(model, prompt, before_send=before_send)
+                    else:
+                        answer = runtime.generate(model, prompt)
+                except DispatchRefused as exc:
+                    store.record_event("inference_dispatch", "declined",
+                                       details={"runtime": name, "priority": priority,
+                                                "reasons": exc.reasons})
+                    self._send_json(503, {"error": str(exc), "reasons": exc.reasons})
+                    return
                 except (OllamaError, ValueError) as exc:
-                    if parallel and isinstance(exc, OllamaError):
-                        # A transport failure does not prove remote generation stopped.
+                    if parallel and dispatch_committed:
+                        # A failure after authorization does not prove generation stopped.
                         admission.mark_uncertain()
                     store.record_event("inference", "failed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
                     self._send_json(503, {"error": str(exc)})
                     return
                 except BaseException:
-                    if parallel:
+                    if parallel and dispatch_committed:
                         admission.mark_uncertain()
                     raise
                 paths.require_ready()
