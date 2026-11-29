@@ -26,7 +26,7 @@
   - [2.2 Legenda de status](#22-legenda-de-status)
   - [2.3 Fases de desenvolvimento](#23-fases-de-desenvolvimento)
   - [2.4 Objetivo do MVP](#24-objetivo-do-mvp)
-  - [2.5 Critérios de aceitação da versão](#25-critrios-de-aceitação-da-versão)
+  - [2.5 Critérios de aceitação da versão](#25-critérios-de-aceitação-da-versão)
   - [2.6 Dependências e controle de mudanças](#26-dependências-e-controle-de-mudanças)
 
 ---
