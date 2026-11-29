@@ -51,7 +51,8 @@ class CapabilityRegistry:
 
     @classmethod
     def from_discovery(
-        cls, system: SystemInfo, ollama_status=None, validated_backends=None
+        cls, system: SystemInfo, ollama_status=None, validated_backends=None,
+        *, runtime_statuses=None
     ):
         validated = validated_backends or set()
         registry = cls()
@@ -72,7 +73,18 @@ class CapabilityRegistry:
                 "tool:ollama", "runtime-cli", CapabilityState.AVAILABLE,
                 {"path": system.tools["ollama"]}
             )
-        if ollama_status and ollama_status.get("state") == "available":
+        if runtime_statuses is None:
+            statuses = {"runtime:ollama": ollama_status} if ollama_status else {}
+        else:
+            statuses = {f"runtime:ollama:{name}": status
+                        for name, status in runtime_statuses.items()}
+        for name, ollama_status in statuses.items():
+            if ollama_status.get("state") != "available":
+                registry.add(name, "inference-runtime", CapabilityState.DETECTED,
+                             {"availability": "unavailable",
+                              "base_url": ollama_status.get("base_url"),
+                              "error": ollama_status.get("error")})
+                continue
             state = (
                 CapabilityState.VALIDATED
                 if ollama_status.get("validation_key") in validated
@@ -82,8 +94,9 @@ class CapabilityRegistry:
             details = {
                 "version": ollama_status.get("version"),
                 "model_count": ollama_status.get("model_count", 0),
+                "base_url": ollama_status.get("base_url"),
             }
             if state is CapabilityState.VALIDATED:
                 details["validation_evidence"] = "Historical successful inference for this endpoint and version; GPU not verified."
-            registry.add("runtime:ollama", "inference-runtime", state, details)
+            registry.add(name, "inference-runtime", state, details)
         return registry

@@ -67,6 +67,26 @@ The default allowlist is empty. Only explicit simple name:tag entries are suppor
 
 Limitations: trust the local service and its configuration; model names and metadata do not cryptographically authenticate model weights, and model replacement between checks is possible. This is not an outbound network sandbox, authentication system, or global scheduler. Direct Ollama access and other CLI processes are outside the API concurrency limit. Historical validation does not attest GPU execution or current hardware identity, and can become stale after runtime replacement at the same endpoint/version. No new host changes are required by this patch.
 
+### Multiple local runtimes
+
+The legacy single-runtime Ollama configuration remains supported. To configure multiple independent services, replace the ollama section with a named mapping and an explicit default, for example:
+
+```json
+{
+  "ollama": {
+    "default_runtime": "nvidia",
+    "runtimes": {
+      "nvidia": {"base_url": "http://127.0.0.1:11434", "allowed_models": ["qwen3:4b-instruct-2507-q4_K_M"]},
+      "amd": {"base_url": "http://127.0.0.1:11435", "allowed_models": ["qwen3:4b-instruct-2507-q4_K_M"]}
+    }
+  }
+}
+```
+
+Use `ollama runtimes` to probe all configured services and `ollama status --runtime amd`, `ollama models --runtime amd` or `ollama run --runtime amd --model qwen3:4b-instruct-2507-q4_K_M --prompt-stdin` to select one. Omitting the selector uses the configured default; an invalid or unavailable selection never falls back. The API exposes GET /v1/runtimes and GET /v1/runtimes/ollama/{name}; POST /v1/inference accepts an optional runtime identifier. The existing GET /v1/runtimes/ollama selects the default.
+
+Each endpoint has an independent allowlist and historical validation keyed by endpoint/version. Named capabilities use runtime:ollama:{name}; the legacy capability name is unchanged for single-runtime configuration. A runtime name is a trusted operator label, not GPU identity attestation. Runtime probes are sequential; an unavailable service does not prevent reporting others. The API retains the existing single-inference limit per process across all runtimes. Automatic routing, GPU scheduling, cross-process limits, shared VRAM and desktop protection are not implemented by this change.
+
 ## 5. Acceptance criteria
 
 - Diagnostics run without elevated privileges and do not modify the host.
@@ -149,6 +169,26 @@ Use um serviço Ollama confiável no loopback, com a nuvem desabilitada. No conf
 A lista de autorização padrão é vazia. Apenas nomes simples explícitos nome:tag são aceitos. Conexões HTTP diretas com endereços literais de loopback ignoram proxies e não seguem redirecionamentos. A lista e os metadados dos modelos são verificados antes do envio de prompts; respostas concluídas, correspondentes ao modelo e não vazias são necessárias para a validação histórica por endpoint e versão. Use --prompt-stdin em vez de --prompt para textos sensíveis (evite inserir segredos no histórico do shell). A API aceita somente cabeçalhos Host de loopback numérico, rejeita cabeçalhos Origin de navegadores e inferência sem JSON, limita os handlers ativos a oito e a inferência concorrente a uma por processo da API. Conexões excedentes podem ser encerradas. Solicitações de metadados usam timeout de socket de cinco segundos; a geração usa 300 segundos, não um prazo absoluto.
 
 Limitações: confie no serviço local e em sua configuração; nomes e metadados não autenticam criptograficamente os pesos, e o modelo pode ser substituído entre verificações. Isso não é um isolamento de rede de saída, sistema de autenticação ou escalonador global. Acesso direto ao Ollama e outros processos CLI estão fora do limite de concorrência da API. A validação histórica não comprova execução na GPU nem a identidade atual do hardware e pode ficar desatualizada após substituição do runtime no mesmo endpoint e versão. Esta alteração não exige novas mudanças no sistema hospedeiro.
+
+### Múltiplos runtimes locais
+
+A configuração legada de runtime único do Ollama permanece compatível. Para configurar serviços independentes, substitua a seção ollama por um mapeamento nomeado com um padrão explícito, por exemplo:
+
+```json
+{
+  "ollama": {
+    "default_runtime": "nvidia",
+    "runtimes": {
+      "nvidia": {"base_url": "http://127.0.0.1:11434", "allowed_models": ["qwen3:4b-instruct-2507-q4_K_M"]},
+      "amd": {"base_url": "http://127.0.0.1:11435", "allowed_models": ["qwen3:4b-instruct-2507-q4_K_M"]}
+    }
+  }
+}
+```
+
+Use `ollama runtimes` para consultar todos os serviços e `ollama status --runtime amd`, `ollama models --runtime amd` ou `ollama run --runtime amd --model qwen3:4b-instruct-2507-q4_K_M --prompt-stdin` para selecionar um deles. Omitir o seletor utiliza o padrão configurado; uma seleção inválida ou indisponível nunca aciona fallback. A API oferece GET /v1/runtimes e GET /v1/runtimes/ollama/{name}; POST /v1/inference aceita um identificador runtime opcional. O GET /v1/runtimes/ollama existente seleciona o padrão.
+
+Cada endpoint tem lista de autorização independente e validação histórica por endpoint/versão. Capacidades nomeadas usam runtime:ollama:{name}; o nome legado permanece na configuração de runtime único. O nome de um runtime é um rótulo confiável definido pelo operador, não uma comprovação da identidade da GPU. As consultas são sequenciais; um serviço indisponível não impede relatar os outros. A API mantém o limite existente de uma inferência por processo entre todos os runtimes. Roteamento automático, escalonamento de GPUs, limites entre processos, VRAM compartilhada e proteção do desktop não são implementados por esta alteração.
 
 ## 5. Critérios de aceitação
 

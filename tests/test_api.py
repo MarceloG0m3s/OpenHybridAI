@@ -17,6 +17,11 @@ class LocalAPITests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         paths = StoragePaths(root / "config", root / "state", root / "assets")
+        paths.config_dir.mkdir()
+        (paths.config_dir / "config.json").write_text(json.dumps({"ollama": {
+            "default_runtime": "nvidia", "runtimes": {
+                "nvidia": {"base_url": "127.0.0.1:11434", "allowed_models": ["test:tag"]},
+                "amd": {"base_url": "127.0.0.1:11435", "allowed_models": ["amd:tag"]}}}}))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -54,3 +59,25 @@ class LocalAPITests(unittest.TestCase):
                                       {"Content-Type": "text/plain"}), 400)
         self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
                                        "stream": True}), 400)
+
+
+    def test_named_runtime_selection(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.generate.return_value = "hello"
+            client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
+            self.assertEqual(self.request({"runtime": "amd", "model": "amd:tag", "prompt": "hi"}), 200)
+            client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
+            client.return_value.generate.assert_called_once_with("amd:tag", "hi")
+
+    def test_default_runtime_selection(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.generate.return_value = "hello"
+            client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11434:0.40.19"
+            self.assertEqual(self.request({"model": "test:tag", "prompt": "hi"}), 200)
+            client.assert_called_once_with(base_url="http://127.0.0.1:11434", allowed_models=["test:tag"])
+
+    def test_invalid_runtime_never_dispatches(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            for name in ("missing", "http://example.com", None, []):
+                self.assertEqual(self.request({"runtime": name, "model": "test:tag", "prompt": "hi"}), 400)
+            client.assert_not_called()

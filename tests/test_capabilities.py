@@ -40,5 +40,20 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(states["runtime:ollama"], CapabilityState.VALIDATED.value)
 
 
+    def test_named_runtime_validation_is_independent(self):
+        key = "runtime:ollama:http://127.0.0.1:11434:0.40.19"
+        statuses = {
+            "nvidia": {"state": "available", "validation_key": key},
+            "amd": {"state": "available", "validation_key": "runtime:ollama:http://127.0.0.1:11435:0.40.19"},
+            "offline": {"state": "unavailable", "validation_key": key},
+        }
+        registry = CapabilityRegistry.from_discovery(
+            self.system, validated_backends={key}, runtime_statuses=statuses)
+        states = {item["name"]: item["state"] for item in registry.to_dict()["capabilities"]}
+        self.assertEqual(states["runtime:ollama:nvidia"], "validated")
+        self.assertEqual(states["runtime:ollama:amd"], "available")
+        self.assertEqual(states["runtime:ollama:offline"], "detected")
+
+
 if __name__ == "__main__":
     unittest.main()

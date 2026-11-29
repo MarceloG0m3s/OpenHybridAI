@@ -7,7 +7,7 @@ import sys
 from . import __version__
 from .api import serve
 from .capabilities import CapabilityRegistry
-from .config import load_config
+from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
 from .runtime import OllamaClient, OllamaError
 from .policy import PolicyEngine
@@ -33,9 +33,12 @@ def build_parser():
     )
     ollama = commands.add_parser("ollama", help="Manage the local Ollama adapter.")
     ollama_commands = ollama.add_subparsers(dest="ollama_command", required=True)
-    ollama_commands.add_parser("status", help="Check local Ollama API availability.")
-    ollama_commands.add_parser("models", help="List locally available Ollama models.")
+    status = ollama_commands.add_parser("status", help="Check local Ollama API availability.")
+    models = ollama_commands.add_parser("models", help="List locally available Ollama models.")
+    ollama_commands.add_parser("runtimes", help="List and probe all configured local runtimes.")
     run = ollama_commands.add_parser("run", help="Run one local inference request.")
+    for command in (status, models, run):
+        command.add_argument("--runtime", help="Select a configured local runtime by name.")
     run.add_argument("--model", required=True)
     prompt = run.add_mutually_exclusive_group(required=True)
     prompt.add_argument("--prompt", help="Non-sensitive text only; visible in process arguments.")
@@ -63,29 +66,36 @@ def main(argv=None):
         config = load_config(paths)
         if args.command == "doctor":
             system = discover_system()
-            try:
-                ollama = OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"]).status()
-            except (OllamaError, ValueError) as exc:
-                ollama = {"state": "unavailable", "error": str(exc)}
+            statuses = probe_runtimes(config)
+            ollama = statuses[config["default_runtime"]]
             database = paths.state_dir / "openhybridai.sqlite3"
             validated = (
                 StateStore(database, guard=lambda: paths.require_ready("state"),
                            read_only=True).validated_backends() if database.exists() else set()
             )
-            registry = CapabilityRegistry.from_discovery(system, ollama, validated)
+            registry = CapabilityRegistry.from_discovery(
+                system, ollama, validated,
+                runtime_statuses=None if config["legacy_ollama"] else statuses)
             _print_json({
                 "version": __version__,
                 "system": system.to_dict(),
                 "ollama": ollama,
+                "runtimes": statuses,
+                "default_runtime": config["default_runtime"],
                 "capability_registry": registry.to_dict(),
                 "storage": paths.status(),
                 "execution": {"mode": "local-only", "cloud_enabled": False},
             })
             return 0
         if args.command == "ollama":
-            client = OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"])
+            if args.ollama_command == "runtimes":
+                _print_json({"default_runtime": config["default_runtime"],
+                             "runtimes": probe_runtimes(config)})
+                return 0
+            name, settings = select_runtime(config, args.runtime)
+            client = OllamaClient(**settings)
             if args.ollama_command == "status":
-                _print_json(client.status())
+                _print_json({**client.status(), "runtime": name, "base_url": client.base_url})
                 return 0
             if args.ollama_command == "models":
                 _print_json(client.status()["models"])
@@ -102,6 +112,7 @@ def main(argv=None):
                     "backend_validation", "completed",
                     details={
                         "backend": client.validation_key,
+                        "runtime": name,
                         "evidence": "completed local inference response",
                     },
                 )
