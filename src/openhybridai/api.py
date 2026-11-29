@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .capabilities import CapabilityRegistry
-from .config import load_config
+from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
 from .policy import PolicyEngine
 from .runtime import OllamaClient, OllamaError
@@ -54,8 +54,9 @@ def make_server(port=8765):
 
     inference_slot = threading.BoundedSemaphore(1)
 
-    def client():
-        return OllamaClient(config["ollama"]["base_url"], allowed_models=config["ollama"]["allowed_models"])
+    def client(name=None):
+        _, settings = select_runtime(config, name)
+        return OllamaClient(**settings)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "OpenHybridAI/" + __version__
@@ -106,19 +107,27 @@ def make_server(port=8765):
             elif route == "/v1/storage":
                 status = paths.status()
                 self._send_json(200 if status["ready"] else 503, status)
-            elif route == "/v1/runtimes/ollama":
+            elif route == "/v1/runtimes":
+                self._send_json(200, {"default_runtime": config["default_runtime"],
+                                      "runtimes": probe_runtimes(config)})
+            elif route == "/v1/runtimes/ollama" or route.startswith("/v1/runtimes/ollama/"):
+                name = None if route == "/v1/runtimes/ollama" else route.removeprefix("/v1/runtimes/ollama/")
                 try:
-                    self._send_json(200, client().status())
+                    selected, settings = select_runtime(config, name)
+                except ValueError:
+                    self._send_json(404, {"error": "Unknown local runtime."})
+                    return
+                try:
+                    self._send_json(200, {**client(selected).status(), "runtime": selected,
+                                          "base_url": settings["base_url"]})
                 except (OllamaError, ValueError) as exc:
-                    self._send_json(503, {"state": "unavailable", "error": str(exc)})
+                    self._send_json(503, {"state": "unavailable", "runtime": selected, "error": str(exc)})
             elif route == "/v1/capabilities":
                 system = discover_system()
-                try:
-                    ollama = client().status()
-                except (OllamaError, ValueError) as exc:
-                    ollama = {"state": "unavailable", "error": str(exc)}
+                statuses = probe_runtimes(config)
                 registry = CapabilityRegistry.from_discovery(
-                    system, ollama, store.validated_backends()
+                    system, statuses[config["default_runtime"]], store.validated_backends(),
+                    runtime_statuses=None if config["legacy_ollama"] else statuses
                 )
                 self._send_json(200, registry.to_dict())
             elif route == "/v1/events":
@@ -158,7 +167,7 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
-            if set(payload) - {"model", "prompt", "provider"}:
+            if set(payload) - {"model", "prompt", "provider", "runtime"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
                 return
             provider = payload.get("provider", "local")
@@ -169,6 +178,13 @@ def make_server(port=8765):
             if not isinstance(model, str) or not isinstance(prompt, str):
                 self._send_json(400, {"error": "Fields 'model' and 'prompt' are required."})
                 return
+            try:
+                if "runtime" in payload and not isinstance(payload["runtime"], str):
+                    raise ValueError("Runtime must be a configured identifier.")
+                name, _ = select_runtime(config, payload.get("runtime"))
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
             paths.require_ready()
             decision = PolicyEngine().evaluate("local", "text-generation")
             if not decision.allowed:
@@ -178,21 +194,21 @@ def make_server(port=8765):
                 self._send_json(503, {"error": "Local inference is busy."})
                 return
             try:
-                runtime = client()
+                runtime = client(name)
                 try:
                     answer = runtime.generate(model, prompt)
                 except (OllamaError, ValueError) as exc:
-                    store.record_event("inference", "failed", details={"provider": "local"})
+                    store.record_event("inference", "failed", details={"provider": "local", "runtime": name})
                     self._send_json(503, {"error": str(exc)})
                     return
                 paths.require_ready()
-                store.record_event("inference", "completed", details={"provider": "local"})
+                store.record_event("inference", "completed", details={"provider": "local", "runtime": name})
                 store.record_event(
                     "backend_validation", "completed",
-                    details={"backend": runtime.validation_key,
+                    details={"backend": runtime.validation_key, "runtime": name,
                              "evidence": "completed local inference response"},
                 )
-                self._send_json(200, {"provider": "local", "model": model, "response": answer})
+                self._send_json(200, {"provider": "local", "runtime": name, "model": model, "response": answer})
             finally:
                 inference_slot.release()
 
