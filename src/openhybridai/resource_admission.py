@@ -126,7 +126,9 @@ class ResourceAdmission:
                      if _valid(vram_total, 1) and _valid(used, 0, vram_total) else None,
                      "reasons": reasons}
             if not reasons:
-                self._active[slot] = {"runtime": runtime, **budget}
+                reservation_id = uuid.uuid4().hex
+                audit["reservation_id"] = reservation_id
+                self._active[slot] = {"runtime": runtime, **budget, "reservation_id": reservation_id}
             return reasons, audit
 
     def mark_uncertain(self):
