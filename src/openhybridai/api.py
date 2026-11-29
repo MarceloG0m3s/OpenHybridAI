@@ -10,6 +10,7 @@ from .capabilities import CapabilityRegistry
 from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
 from .desktop_guard import evaluate_guard
+from .adaptive import AdaptiveResourceManager
 from .resources import collect_resources
 from .router import route_local, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
@@ -27,7 +28,13 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, *args, **kwargs):
         self.slots = threading.BoundedSemaphore(8)
+        self.resource_manager = None
         super().__init__(*args, **kwargs)
+
+    def server_close(self):
+        if self.resource_manager is not None:
+            self.resource_manager.close()
+        super().server_close()
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -57,6 +64,7 @@ def make_server(port=8765):
                        guard=lambda: paths.require_ready("state"))
 
     admission = InferenceAdmission()
+    manager = AdaptiveResourceManager(config, lambda: collect_resources())
 
     def client(name=None):
         _, settings = select_runtime(config, name)
@@ -138,6 +146,8 @@ def make_server(port=8765):
                 self._send_json(200, registry.to_dict())
             elif route == "/v1/scheduler":
                 self._send_json(200, admission.snapshot())
+            elif route == "/v1/desktop-guard":
+                self._send_json(200, manager.status())
             elif route == "/v1/events":
                 self._send_json(200, {"events": store.recent_events()})
             else:
@@ -217,14 +227,18 @@ def make_server(port=8765):
                         return
                 paths.require_ready()
                 if config["desktop_guard"]["enabled"]:
+                    audit = {}
                     try:
-                        reasons = evaluate_guard(config, name, priority, collect_resources())
+                        if manager.enabled:
+                            reasons, audit = manager.check(name, priority)
+                        else:
+                            reasons = evaluate_guard(config, name, priority, collect_resources())
                     except (OSError, ValueError):
                         reasons = ["telemetry_unavailable"]
                     paths.require_ready()
                     store.record_event("desktop_guard", "deferred" if reasons else "allowed",
                                        details={"runtime": name, "priority": priority,
-                                                "reasons": reasons})
+                                                "reasons": reasons, **audit})
                     if reasons:
                         self._send_json(503, {"error": "Desktop Guard declined new inference.",
                                               "reasons": reasons})
@@ -248,7 +262,14 @@ def make_server(port=8765):
             finally:
                 admission.release()
 
-    return BoundedHTTPServer(("127.0.0.1", port), Handler)
+    server = BoundedHTTPServer(("127.0.0.1", port), Handler)
+    server.resource_manager = manager
+    try:
+        manager.start()
+    except BaseException:
+        server.server_close()
+        raise
+    return server
 
 
 def serve(port=8765):
