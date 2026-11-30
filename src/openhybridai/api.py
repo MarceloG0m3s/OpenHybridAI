@@ -22,6 +22,7 @@ from .runtime_contract import DispatchRefused, RuntimeAdapterError
 from .state import StateStore
 from .storage import StoragePaths
 from .storage_guard import StorageGuardError
+from .managed_dispatch import ManagedDispatch, guard_configuration
 
 _MAX_BODY_BYTES = 1024 * 1024
 
@@ -70,7 +71,11 @@ def make_server(port=8765):
 
     parallel = config["concurrency"]["enabled"]
     admission = ResourceAdmission(config) if parallel else InferenceAdmission()
-    manager = AdaptiveResourceManager(config, lambda: collect_resources())
+    managed_enabled = config["managed_execution"]["enabled"]
+    manager = AdaptiveResourceManager(
+        guard_configuration(config) if managed_enabled else config,
+        lambda: collect_resources())
+    managed = ManagedDispatch(config, paths, manager, store) if managed_enabled else None
 
     def client(name=None):
         _, settings = select_runtime(config, name)
@@ -128,8 +133,16 @@ def make_server(port=8765):
                 status = paths.status()
                 self._send_json(200 if status["ready"] else 503, status)
             elif route == "/v1/runtimes":
-                self._send_json(200, {"default_runtime": config["default_runtime"],
-                                      "runtimes": probe_runtimes(config)})
+                result = {"default_runtime": config["default_runtime"],
+                          "runtimes": probe_runtimes(config)}
+                if managed is not None:
+                    result["managed_runtimes"] = {
+                        name: {"engine": settings["engine"], "backend": settings["backend"],
+                               "gpu_pci_address": settings["gpu_pci_address"],
+                               "allowed_models": [settings["model_alias"]],
+                               "state": "configured", "explicit_only": True}
+                        for name, settings in config["managed_runtimes"].items()}
+                self._send_json(200, result)
             elif route == "/v1/runtimes/ollama" or route.startswith("/v1/runtimes/ollama/"):
                 name = None if route == "/v1/runtimes/ollama" else route.removeprefix("/v1/runtimes/ollama/")
                 try:
@@ -168,7 +181,11 @@ def make_server(port=8765):
                 )
                 self._send_json(200, registry.to_dict())
             elif route == "/v1/scheduler":
-                self._send_json(200, admission.snapshot())
+                snapshot = admission.snapshot()
+                if managed is not None:
+                    snapshot["managed_execution_enabled"] = True
+                    snapshot["execution_state_uncertain"] = managed.uncertain.is_set()
+                self._send_json(200, snapshot)
             elif route == "/v1/desktop-guard":
                 self._send_json(200, manager.status())
             elif route == "/v1/events":
@@ -240,9 +257,18 @@ def make_server(port=8765):
                     raise ValueError("Runtime must be a configured identifier.")
                 if auto and "runtime" in payload:
                     raise ValueError("Automatic and explicit runtime selection are mutually exclusive.")
-                name = None if auto else select_runtime(config, payload.get("runtime"))[0]
+                requested = payload.get("runtime")
+                is_managed = (managed is not None and not auto
+                              and requested in config["managed_runtimes"])
+                name = requested if is_managed else (
+                    None if auto else select_runtime(config, requested)[0])
+                if is_managed and generation_options:
+                    raise ValueError("keep_alive_seconds is unsupported for managed runtimes.")
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
+                return
+            if is_managed and model != config["managed_runtimes"][name]["model_alias"]:
+                self._send_json(403, {"error": "Model is not explicitly authorized."})
                 return
             paths.require_ready()
             decision = PolicyEngine().evaluate("local", "text-generation")
@@ -259,6 +285,29 @@ def make_server(port=8765):
                 return
             try:
                 paths.require_ready()
+                if managed is not None:
+                    try:
+                        managed.require_clear()
+                        if is_managed:
+                            answer = managed.run(name, model, prompt, priority)
+                            paths.require_ready()
+                            store.record_event("inference", "completed", details={
+                                "provider": "local", "runtime": name, "priority": priority,
+                                "selection": "explicit", "engine": "llama.cpp"})
+                            self._send_json(200, {"provider": "local", "runtime": name,
+                                                  "model": model, "response": answer})
+                            return
+                    except DispatchRefused as exc:
+                        store.record_event("inference_dispatch", "declined", details={
+                            "runtime": name, "priority": priority, "reasons": exc.reasons})
+                        self._send_json(503, {"error": str(exc), "reasons": exc.reasons})
+                        return
+                    except (RuntimeAdapterError, ValueError) as exc:
+                        store.record_event("inference", "failed", details={
+                            "provider": "local", "runtime": name, "priority": priority})
+                        self._send_json(503, {"error": "Managed inference failed.",
+                                              "execution_state_uncertain": managed.uncertain.is_set()})
+                        return
                 if auto:
                     try:
                         validated = store.validated_backends()
@@ -340,6 +389,8 @@ def make_server(port=8765):
                 def before_send():
                     nonlocal dispatch_committed
                     paths.require_ready()
+                    if managed is not None:
+                        managed.require_clear()
                     reasons = manager.commit_decision(
                         observed_at, epoch,
                         (lambda: admission.authorize_dispatch(slot, observed_at)) if parallel else None)
@@ -359,6 +410,8 @@ def make_server(port=8765):
                     self._send_json(503, {"error": str(exc), "reasons": exc.reasons})
                     return
                 except (RuntimeAdapterError, ValueError) as exc:
+                    if managed is not None and dispatch_committed:
+                        managed.uncertain.set()
                     if parallel and dispatch_committed:
                         # A failure after authorization does not prove generation stopped.
                         admission.mark_uncertain()
@@ -366,6 +419,8 @@ def make_server(port=8765):
                     self._send_json(503, {"error": str(exc)})
                     return
                 except BaseException:
+                    if managed is not None and dispatch_committed:
+                        managed.uncertain.set()
                     if parallel and dispatch_committed:
                         admission.mark_uncertain()
                     raise
