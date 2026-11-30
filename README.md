@@ -89,7 +89,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | System discovery | Identify hardware, drivers, memory, and runtime availability | Implemented |
 | Capability registry | Describe detected, available, and validated backends | Implemented |
 | Hardware adapters | Isolate vendor-specific device and runtime interfaces | AMD/NVIDIA telemetry implemented |
-| Local inference | Connect to local runtimes such as Ollama and llama.cpp | Ollama validated on reference workstation |
+| Local inference | Connect to local runtimes such as Ollama and llama.cpp | Ollama public path; experimental llama.cpp CUDA/Vulkan native Unix validated on reference workstation |
 | Workload classification | Identify task category, requirements, and priority | Initial priority/category contract |
 | Workload scheduling | Select, defer, queue, pause, and resume eligible tasks | Implemented; concurrency experimental |
 | Hybrid/cloud policy | Apply category permissions and explicit spending limits | Local-only denial implemented; cloud planned |
@@ -97,7 +97,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | Storage and persistence | Separate application state from large AI assets | Implemented |
 | Observability | Report decisions, workload activity, and resource information | Implemented |
 
-Potential integrations such as Ollama, llama.cpp, and LiteLLM are candidates for evaluation. Their inclusion here does not mean that an integration is already implemented or officially supported.
+Ollama is the current public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); mixed-engine public configuration and scheduling remain planned. LiteLLM remains a candidate.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
 
@@ -116,7 +116,7 @@ These are reference paths, not mandatory paths for every installation. The appli
 
 OpenHybridAI is in **early development**.
 
-The repository contains a working local-first command-line and loopback HTTP foundation, persistent state, independent Ollama runtimes, resource telemetry, priority scheduling, opt-in adaptive Desktop Guard and experimental two-runtime admission. The read-only Resident Model Manager has been validated through natural expiration on both reference GPUs. Bounded explicit retention is the current development step; see the [roadmap](ROADMAP.md) and [MVP scope](docs/MVP_SCOPE.md). It does not yet provide a stable application release, installer, or complete end-user setup procedure.
+The repository contains a working local-first command-line and loopback HTTP foundation, persistent state, independent Ollama runtimes, resource telemetry, priority scheduling, opt-in adaptive Desktop Guard and experimental two-runtime admission. The read-only Resident Model Manager has been validated through natural expiration on both reference GPUs. Bounded retention and resident-aware routing have been validated experimentally. The supervised llama-server lifecycle manager is internal and awaiting hardware validation; see the [roadmap](ROADMAP.md) and [MVP scope](docs/MVP_SCOPE.md). It does not yet provide a stable application release, installer, or complete end-user setup procedure.
 
 The project will distinguish clearly between implemented, experimentally validated, planned, and unsupported capabilities.
 
@@ -239,7 +239,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Descoberta do sistema | Identificar hardware, drivers, memória e disponibilidade de runtimes | Implementado |
 | Registro de capacidades | Descrever backends identificados, disponíveis e validados | Implementado |
 | Adaptadores de hardware | Isolar interfaces específicas de dispositivos e runtimes | Telemetria AMD/NVIDIA implementada |
-| Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Ollama validado na estação de referência |
+| Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Ollama público; llama.cpp CUDA/Vulkan experimental via Unix nativo validado na estação de referência |
 | Classificação de tarefas | Identificar categoria, requisitos e prioridade | Contrato inicial de prioridade/categoria |
 | Escalonamento de tarefas | Selecionar, adiar, enfileirar, pausar e retomar tarefas elegíveis | Implementado; concorrência experimental |
 | Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Bloqueio local-only implementado; nuvem planejada |
@@ -247,7 +247,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
 | Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
 
-Integrações potenciais como Ollama, llama.cpp e LiteLLM são candidatas à avaliação. Sua menção não significa que já estejam implementadas ou oficialmente suportadas.
+Ollama é o runtime público atual. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; configuração pública e escalonamento entre motores continuam planejados. LiteLLM permanece candidato.
 
 Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
 
@@ -266,7 +266,7 @@ Esses são caminhos de referência, não caminhos obrigatórios para toda instal
 
 O OpenHybridAI está em **estágio inicial de desenvolvimento**.
 
-O repositório contém uma base local-first funcional por CLI e HTTP loopback, estado persistente, runtimes Ollama independentes, telemetria de recursos, filas por prioridade, Desktop Guard adaptativo opcional e admissão experimental de dois runtimes. O Resident Model Manager somente de leitura foi validado até a expiração natural nas duas GPUs de referência. A permanência explícita limitada é a etapa atual; consulte o [roadmap](ROADMAP.md) e o [escopo do MVP](docs/MVP_SCOPE.md). Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
+O repositório contém uma base local-first funcional por CLI e HTTP loopback, estado persistente, runtimes Ollama independentes, telemetria de recursos, filas por prioridade, Desktop Guard adaptativo opcional e admissão experimental de dois runtimes. O Resident Model Manager somente de leitura foi validado até a expiração natural nas duas GPUs de referência. A permanência limitada e o roteamento ciente de residência foram validados experimentalmente. O gerenciador supervisionado de ciclo de vida do llama-server é interno e aguarda validação física; consulte o [roadmap](ROADMAP.md) e o [escopo do MVP](docs/MVP_SCOPE.md). Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
 
 O projeto distinguirá claramente funcionalidades implementadas, validadas experimentalmente, planejadas e não suportadas.
 
