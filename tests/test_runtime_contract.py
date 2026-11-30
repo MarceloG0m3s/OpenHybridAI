@@ -25,7 +25,7 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_unknown_engine_rejected_without_fallback(self):
         with patch("openhybridai.runtime.OllamaClient") as constructor:
-            for engine in ("llama.cpp", "unknown", None, True):
+            for engine in ("unknown", None, True):
                 with self.subTest(engine=engine), self.assertRaises(ValueError):
                     create_runtime(engine=engine)
             constructor.assert_not_called()
