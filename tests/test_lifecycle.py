@@ -1,6 +1,7 @@
 import hashlib
 import json
-import os
+import stat
+import subprocess
 import tempfile
 import unittest
 from dataclasses import replace
@@ -191,3 +192,70 @@ class LifecycleTests(unittest.TestCase):
             self.start()
         self.command.assert_not_called()
         self.assertEqual(self.manager.state, "stopped")
+
+    def test_readiness_timeout_cleans_up(self):
+        self.client.status.side_effect = RuntimeAdapterError("loading")
+        with patch("openhybridai.lifecycle.time.monotonic", side_effect=[0, 241]):
+            with self.assertRaises(LifecycleError):
+                self.start()
+        self.assertFalse(self.exists)
+        self.assertEqual(self.manager.state, "stopped")
+
+    def test_create_failure_after_creation_attempt_is_cleaned(self):
+        def partial(*args, **kwargs):
+            result = self.podman(*args, **kwargs)
+            if args[0] == "create":
+                raise LifecycleError("create outcome unknown")
+            return result
+
+        self.command.side_effect = partial
+        with self.assertRaises(LifecycleError):
+            self.start()
+        self.assertFalse(self.exists)
+        self.assertEqual(self.manager.state, "stopped")
+
+    def test_vulkan_spec_and_device_selection(self):
+        self.manager.spec = replace(self.spec, backend="vulkan", device="0000:2d:00.0")
+        real_resolve = Path.resolve
+        real_stat = Path.stat
+
+        def resolve(path, *args, **kwargs):
+            if str(path) == "/dev/dri/by-path/pci-0000:2d:00.0-render":
+                return Path("/dev/dri/renderD128")
+            return real_resolve(path, *args, **kwargs)
+
+        def stat_path(path, *args, **kwargs):
+            if str(path) == "/dev/dri/renderD128":
+                return SimpleNamespace(st_mode=stat.S_IFCHR)
+            return real_stat(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", resolve), patch.object(Path, "stat", stat_path), \
+                patch("openhybridai.lifecycle.os.access", return_value=True):
+            self.start()
+        create = next(e for e in self.events if e[0] == "create")
+        self.assertIn("/dev/dri/renderD128", create)
+        self.assertIn("keep-groups", create)
+        self.assertIn("Vulkan0", create)
+        self.manager.stop()
+
+    def test_unexpected_directory_entry_not_deleted(self):
+        self.start()
+        entry = self.manager._directory / "unexpected"
+        entry.write_text("preserve", encoding="utf-8")
+        with self.assertRaises(LifecycleError):
+            self.manager.stop()
+        self.assertEqual(entry.read_text(encoding="utf-8"), "preserve")
+        self.assertEqual(self.manager.state, "cleanup_failed")
+        entry.unlink()
+        self.manager.stop()
+
+    def test_podman_command_is_local_and_bounded(self):
+        with patch("openhybridai.lifecycle.subprocess.run") as run:
+            run.return_value = SimpleNamespace(returncode=0)
+            LlamaServerManager._podman(self.manager, "info", timeout=7)
+            run.assert_called_once_with(
+                ["podman", "--remote=false", "info"], capture_output=True,
+                text=True, timeout=7, check=False)
+            run.side_effect = subprocess.TimeoutExpired("podman", 7)
+            with self.assertRaises(LifecycleError):
+                LlamaServerManager._podman(self.manager, "info", timeout=7)
