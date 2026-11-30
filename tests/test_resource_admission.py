@@ -377,7 +377,8 @@ class ResourceAPITests(unittest.TestCase):
              patch("openhybridai.runtime.http", transport), \
              patch.object(StateStore, "validated_backends",
                           return_value={"runtime:ollama:http://127.0.0.1:11434:0.40.19"}):
-            status, body = self.infer("nvidia")
+            status, body = self.request("POST", "/v1/inference", {"runtime": "nvidia",
+                            "model": model, "prompt": "private-test-text", "keep_alive_seconds": 30})
         self.assertEqual(status, 503)
         self.assertEqual(body["reasons"], ["fresh_telemetry_expired"])
         self.assertEqual(requests, ["/api/version", "/api/tags", "/api/version",
