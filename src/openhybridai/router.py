@@ -6,7 +6,8 @@ from datetime import datetime, timedelta, timezone
 from .config import probe_runtimes
 from .resources import collect_resources
 from .desktop_guard import evaluate_guard
-from .runtime import OllamaClient, OllamaError, local_model_name
+from .runtime import create_runtime, local_model_name
+from .runtime_contract import RuntimeAdapterError
 
 
 class RoutingError(RuntimeError):
@@ -112,8 +113,8 @@ def route_resident(config, model, validated_backends, priority):
                 or status.get("validation_key") not in validated_backends):
             continue
         try:
-            reports[name] = OllamaClient(**config["runtimes"][name]).residency()
-        except (OllamaError, ValueError):
+            reports[name] = create_runtime(**config["runtimes"][name]).residency()
+        except (RuntimeAdapterError, ValueError):
             # An unavailable hint must never create a warm-memory discount.
             pass
     # Collect hardware readings after the potentially slow backend probes.
