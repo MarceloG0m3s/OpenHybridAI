@@ -103,6 +103,69 @@ class OllamaClientTests(unittest.TestCase):
             self.assertEqual(client.generate(MODEL, "hello", before_send=authorize), "hello")
             self.assertEqual(paths[-1], "/api/generate")
 
+    def test_residency_empty_and_complete(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        with patch.object(client, "_request", return_value={"models": []}) as request:
+            report = client.residency()
+            self.assertEqual(report, {"state": "available", "reported_model_count": 0,
+                                      "omitted_model_count": 0, "models": [],
+                                      "total_reported_vram_bytes": 0})
+            request.assert_called_once_with("/api/ps")
+        rows = [{"name": MODEL, "model": MODEL, "size": 3000, "size_vram": 2000,
+                 "expires_at": "2026-11-29T20:00:00.123456789-03:00",
+                 "context_length": 4096, "details": {"private": "not returned"}},
+                {"name": "other:tag", "size": 200, "size_vram": 0,
+                 "expires_at": "2026-11-29T23:00:00Z", "context_length": 2048}]
+        with patch.object(client, "_request", return_value={"models": rows}) as request:
+            report = client.residency()
+            self.assertEqual(report["state"], "available")
+            self.assertEqual(report["total_reported_vram_bytes"], 2000)
+            self.assertTrue(report["models"][0]["authorized"])
+            self.assertFalse(report["models"][1]["authorized"])
+            self.assertEqual(report["models"][0]["expires_at"], "2026-11-29T23:00:00.123456+00:00")
+            self.assertNotIn("not returned", json.dumps(report))
+            self.assertIsNone(client.validation_key)
+            request.assert_called_once_with("/api/ps")
+
+    def test_residency_unknown_fields_are_not_zero(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        row = {"name": MODEL, "size": True, "size_vram": -1,
+               "expires_at": "private invalid timestamp", "context_length": False}
+        with patch.object(client, "_request", return_value={"models": [row]}):
+            report = client.residency()
+        self.assertEqual(report["state"], "partial")
+        self.assertIsNone(report["total_reported_vram_bytes"])
+        for key in ("size_bytes", "vram_bytes", "expires_at", "context_length"):
+            self.assertIsNone(report["models"][0][key])
+        self.assertNotIn("private invalid timestamp", json.dumps(report))
+
+    def test_residency_omissions_never_report_complete_total(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        row = {"name": MODEL, "size": 10, "size_vram": 5}
+        rows = [row, row, {"name": "cloud:tag", "remote_host": "secret"},
+                {"name": "model:cloud"}, {"name": "wrong:tag", "model": "other:tag"},
+                {"name": "invalid name"}, None]
+        with patch.object(client, "_request", return_value={"models": rows}):
+            report = client.residency()
+        self.assertEqual(report["reported_model_count"], 7)
+        self.assertEqual(report["omitted_model_count"], 6)
+        self.assertEqual(len(report["models"]), 1)
+        self.assertEqual(report["state"], "partial")
+        self.assertIsNone(report["total_reported_vram_bytes"])
+        self.assertNotIn("secret", json.dumps(report))
+
+    def test_residency_rejects_invalid_lists_and_inconsistent_size(self):
+        client = OllamaClient()
+        for payload in ({}, {"models": {}}, {"models": [None] * 129}):
+            with patch.object(client, "_request", return_value=payload):
+                with self.assertRaises(OllamaError):
+                    client.residency()
+        with patch.object(client, "_request", return_value={
+                "models": [{"name": MODEL, "size": 10, "size_vram": 11}]}):
+            report = client.residency()
+        self.assertIsNone(report["models"][0]["vram_bytes"])
+        self.assertIsNone(report["total_reported_vram_bytes"])
+
     def test_oversized_response(self):
         client = OllamaClient()
         with patch("openhybridai.runtime.http.client.HTTPConnection") as connection:
