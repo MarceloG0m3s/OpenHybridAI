@@ -3,12 +3,15 @@
 import json
 import os
 import re
+from dataclasses import asdict
+from pathlib import Path
 
 from .storage import StoragePaths
 from .desktop_guard import normalize_guard
 from .resource_admission import normalize_concurrency
 from .runtime import create_runtime
 from .runtime_contract import RuntimeAdapterError
+from .lifecycle import LlamaServerManager, LlamaServerSpec
 
 DEFAULT_CONFIG = {
     "execution": {"mode": "local-only", "cloud_enabled": False},
@@ -82,6 +85,81 @@ def _normalize_ollama(config):
     return _normalize_routing(config)
 
 
+_MANAGED_SPEC_FIELDS = frozenset(LlamaServerSpec.__dataclass_fields__)
+_MANAGED_REQUIRED = _MANAGED_SPEC_FIELDS | {"engine", "gpu_pci_address"}
+
+
+def _normalize_managed(config, storage):
+    """Validate declarations without inspecting hardware, hashing files or starting servers.
+
+    Keep experimental managed runtimes separate from the public Ollama
+    selection, routing, guard and concurrency registries until integration.
+    """
+    section = config.get("managed_runtimes", {})
+    if not isinstance(section, dict) or len(section) > 8:
+        raise ValueError("Configure at most eight managed runtimes.")
+    normalized = {}
+    addresses = set()
+    devices = set()
+    assets = Path(os.path.abspath(storage.assets_dir))
+    for name, settings in section.items():
+        if (not isinstance(name, str)
+                or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name)
+                or name in config["runtimes"]):
+            raise ValueError("Invalid or conflicting managed runtime identifier.")
+        if (not isinstance(settings, dict)
+                or not _MANAGED_REQUIRED <= set(settings)
+                or set(settings) - (_MANAGED_REQUIRED | {"startup_timeout"})
+                or settings["engine"] != "llama.cpp"):
+            raise ValueError("Managed runtime requires an explicit llama.cpp specification.")
+        fields = {key: settings[key] for key in _MANAGED_SPEC_FIELDS}
+        spec = LlamaServerSpec(**fields)
+        model = Path(spec.model_file)
+        if model == assets or not model.is_relative_to(assets):
+            raise ValueError("Managed model must be inside configured assets.")
+        address = settings["gpu_pci_address"]
+        if (not isinstance(address, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}[.][0-7]", address)):
+            raise ValueError("Managed runtime requires an explicit GPU PCI address.")
+        address = address.lower()
+        if spec.backend == "vulkan" and spec.device != address:
+            raise ValueError("Vulkan device and declared GPU PCI address must match.")
+        device_key = (spec.backend, spec.device.lower())
+        if address in addresses or device_key in devices:
+            raise ValueError("Managed runtimes must declare distinct GPU addresses and devices.")
+        timeout = settings.get("startup_timeout", 240)
+        if type(timeout) is not int or not 1 <= timeout <= 600:
+            raise ValueError("Invalid managed runtime startup timeout.")
+        addresses.add(address)
+        devices.add(device_key)
+        normalized[name] = {
+            "engine": "llama.cpp", **asdict(spec),
+            "gpu_pci_address": address, "startup_timeout": timeout,
+        }
+    config["managed_runtimes"] = normalized
+    return config
+
+
+def select_managed_runtime(config, name):
+    """Explicit internal selection; no default or fallback."""
+    runtimes = config.get("managed_runtimes", {})
+    if not isinstance(name, str) or name not in runtimes:
+        raise ValueError("Unknown managed runtime.")
+    return name, dict(runtimes[name])
+
+
+def create_managed_runtime(config, name, paths, *, runtime_dir):
+    """Construct a stopped manager only; caller must authorize startup and dispatch.
+
+    The PCI declaration is not hardware evidence. In particular CUDA UUID
+    to PCI correspondence must be checked by a future admission integration.
+    """
+    _, settings = select_managed_runtime(config, name)
+    spec = LlamaServerSpec(**{key: settings[key] for key in _MANAGED_SPEC_FIELDS})
+    return LlamaServerManager(spec, paths, runtime_dir=runtime_dir,
+                              startup_timeout=settings["startup_timeout"])
+
+
 def select_runtime(config, name=None):
     selected = config["default_runtime"] if name is None else name
     if not isinstance(selected, str) or selected not in config["runtimes"]:
@@ -108,7 +186,7 @@ def load_config(paths=None):
         raise ValueError("Configuration file must not be a symbolic link.")
     if not config_path.exists():
         config = json.loads(json.dumps(DEFAULT_CONFIG))
-        return _normalize_ollama(config)
+        return _normalize_managed(_normalize_ollama(config), storage)
     try:
         loaded = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -129,4 +207,4 @@ def load_config(paths=None):
             merged[section] = values
     merged["execution"]["mode"] = "local-only"
     merged["execution"]["cloud_enabled"] = False
-    return _normalize_ollama(merged)
+    return _normalize_managed(_normalize_ollama(merged), storage)
