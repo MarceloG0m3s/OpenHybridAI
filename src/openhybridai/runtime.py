@@ -8,6 +8,10 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+from .runtime_contract import (
+    DispatchRefused, LocalRuntimeAdapter, RuntimeAdapterError, RuntimeCapabilities,
+)
+
 _MAX_RESPONSE = 2 * 1024 * 1024
 _MAX_PROMPT = 1024 * 1024
 _MAX_RESIDENT_MODELS = 128
@@ -16,16 +20,8 @@ _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}:[A-Za-z0-9][A-Za-z0-9_.-]
 _VERSION = re.compile(r"[0-9][A-Za-z0-9.+-]{0,63}")
 
 
-class OllamaError(RuntimeError):
+class OllamaError(RuntimeAdapterError):
     """Raised when the local Ollama service cannot complete a request."""
-
-
-class DispatchRefused(RuntimeError):
-    """A known pre-send refusal; no generation request was submitted."""
-
-    def __init__(self, reasons):
-        super().__init__("Inference dispatch declined.")
-        self.reasons = list(reasons)
 
 
 def local_model_name(name):
@@ -59,6 +55,11 @@ def valid_keep_alive_seconds(value):
 
 
 class OllamaClient:
+    capabilities = RuntimeCapabilities(
+        text_generation=True, read_only_residency=True,
+        bounded_keep_alive=True, pre_dispatch_hook=True,
+    )
+
     def __init__(self, base_url=None, timeout=300.0, allowed_models=()):
         raw_url = base_url if base_url is not None else os.environ.get(
             "OLLAMA_HOST", "http://127.0.0.1:11434")
@@ -220,3 +221,16 @@ class OllamaClient:
             raise OllamaError("Ollama did not return a completed local text response.")
         self.validation_key = self._key(version)
         return response
+
+
+def create_runtime(*, engine: str = "ollama", base_url=None, timeout=300.0,
+                   allowed_models=()) -> LocalRuntimeAdapter:
+    """Select an implemented local adapter; reject unknown engines explicitly.
+
+    The engine selector is internal in this refactor. Existing Ollama config
+    and model authorization semantics remain unchanged. No plugin loading,
+    external endpoint discovery, or fallback is performed.
+    """
+    if engine != "ollama":
+        raise ValueError("Unsupported local runtime engine.")
+    return OllamaClient(base_url=base_url, timeout=timeout, allowed_models=allowed_models)
