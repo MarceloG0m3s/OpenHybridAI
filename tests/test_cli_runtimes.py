@@ -22,7 +22,7 @@ class CLIRuntimeTests(unittest.TestCase):
                     "nvidia": {"base_url": "127.0.0.1:11434"},
                     "amd": {"base_url": "127.0.0.1:11435", "allowed_models": ["qwen:4b"]}}}}))
             with patch("openhybridai.cli.StoragePaths.from_environment", return_value=paths), \
-                 patch("openhybridai.cli.OllamaClient") as client, \
+                 patch("openhybridai.cli.create_runtime") as client, \
                  patch("sys.stdin", io.StringIO("sample")), \
                  contextlib.redirect_stdout(io.StringIO()) as output:
                 client.return_value.generate.return_value = "answer"
@@ -52,7 +52,7 @@ class CLIRuntimeTests(unittest.TestCase):
             args = ["ollama", "run", "--auto-route", "--model", "qwen:4b", "--prompt", "sample"]
             with patch("openhybridai.cli.StoragePaths.from_environment", return_value=paths), \
                  patch("openhybridai.cli.route_local", return_value="amd") as route, \
-                 patch("openhybridai.cli.OllamaClient") as client, \
+                 patch("openhybridai.cli.create_runtime") as client, \
                  contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 client.return_value.generate.return_value = "answer"
                 client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
