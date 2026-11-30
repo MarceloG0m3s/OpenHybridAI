@@ -221,7 +221,7 @@ The scheduler chooses an eligible backend using workload requirements, validated
 
 ### Runtime Adapters
 
-Local runtime adapters provide a consistent interface to supported inference engines. Ollama and llama.cpp are candidates for evaluation; supported versions, model formats, and lifecycle contracts remain to be decided.
+The internal `LocalRuntimeAdapter` structural contract in `runtime_contract.py` defines status, read-only residency, generation, a validation key, and immutable implementation capabilities. The core constructs adapters through `create_runtime` and handles shared `RuntimeAdapterError` and pre-send `DispatchRefused` failures. The Ollama implementation preserves its existing loopback-only transport, explicit allowlists, validation keys and last pre-send hook. The API, CLI, router and configuration loader use the factory. Only Ollama is accepted by the internal engine selector; the existing JSON schema and public CLI/API remain unchanged. The factory rejects unimplemented engines rather than falling back. Capability declarations are not evidence of hardware validation or dynamic runtime availability. Before a second engine is enabled, its configuration, capabilities, authorization, failure normalization, endpoint identity and transport-boundary behavior must be implemented and tested; unsupported options must fail before dispatch. The llama.cpp integration is planned, not part of this refactor.
 
 ### Cloud Adapter
 
@@ -652,7 +652,7 @@ O escalonador escolhe um backend elegível considerando requisitos da tarefa, ca
 
 ### Runtime Adapters
 
-Os adaptadores de runtimes locais oferecem uma interface consistente para mecanismos de inferência suportados. Ollama e llama.cpp são candidatos à avaliação; versões, formatos de modelos e contratos de ciclo de vida ainda serão definidos.
+O contrato estrutural interno `LocalRuntimeAdapter`, em `runtime_contract.py`, define disponibilidade, residência somente de leitura, geração, chave de validação e capacidades imutáveis da implementação. O núcleo cria adaptadores por `create_runtime` e trata as falhas comuns `RuntimeAdapterError` e `DispatchRefused` antes do envio. A implementação Ollama preserva transporte restrito ao loopback, listas de autorização explícitas, chaves de validação e o último gancho antes do envio. API, CLI, roteador e carregador de configuração usam a fábrica. Somente Ollama é aceito pelo seletor interno de motor; o esquema JSON e a CLI/API pública não mudam. A fábrica rejeita motores não implementados em vez de realizar fallback. Declarações de capacidade não comprovam validação de hardware nem disponibilidade dinâmica. Antes de habilitar um segundo motor, sua configuração, capacidades, autorização, normalização de falhas, identidade do endpoint e comportamento no limite de transporte precisam ser implementados e testados; opções não suportadas devem falhar antes do despacho. A integração llama.cpp está planejada e não faz parte desta refatoração.
 
 ### Cloud Adapter
 

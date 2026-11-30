@@ -127,7 +127,7 @@ class RouterTests(unittest.TestCase):
     def test_residency_probe_failure_preserves_full_budget_ranking(self):
         self.resident_fixture()
         with patch("openhybridai.router.probe_runtimes", return_value=self.statuses), \
-             patch("openhybridai.router.OllamaClient") as client, \
+             patch("openhybridai.router.create_runtime") as client, \
              patch("openhybridai.router.collect_resources", return_value=self.snapshot) as collect:
             from openhybridai.runtime import OllamaError
             client.return_value.residency.side_effect = OllamaError("unavailable")

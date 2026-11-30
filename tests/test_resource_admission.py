@@ -241,7 +241,7 @@ class ResourceAPITests(unittest.TestCase):
         def factory(**settings):
             return clients["nvidia" if settings["base_url"].endswith("11434") else "amd"]
         with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
-             patch("openhybridai.api.OllamaClient", side_effect=factory):
+             patch("openhybridai.api.create_runtime", side_effect=factory):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(self.infer, "nvidia")
                 second = pool.submit(self.infer, "amd")
@@ -273,7 +273,7 @@ class ResourceAPITests(unittest.TestCase):
     def test_low_memory_no_generation(self):
         client = self.client("nvidia", lambda *args: "never")
         with patch("openhybridai.api.collect_resources", side_effect=lambda: snapshot(2500)), \
-             patch("openhybridai.api.OllamaClient", return_value=client):
+             patch("openhybridai.api.create_runtime", return_value=client):
             status, body = self.infer("nvidia")
             self.assertEqual(status, 503)
             self.assertEqual(body["reasons"], ["reservation_ram_low"])
@@ -282,7 +282,7 @@ class ResourceAPITests(unittest.TestCase):
     def test_generation_error_quarantines_new_admissions(self):
         client = self.client("nvidia", OllamaError("connection failed"))
         with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
-             patch("openhybridai.api.OllamaClient", return_value=client):
+             patch("openhybridai.api.create_runtime", return_value=client):
             self.assertEqual(self.infer("nvidia")[0], 503)
             status, body = self.infer("amd")
             self.assertEqual(status, 503)
@@ -301,7 +301,7 @@ class ResourceAPITests(unittest.TestCase):
                 manager.clock = lambda: time.monotonic() + 6
             return result
         with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
-             patch("openhybridai.api.OllamaClient", return_value=client), \
+             patch("openhybridai.api.create_runtime", return_value=client), \
              patch.object(StateStore, "record_event", record):
             status, body = self.infer("nvidia")
             self.assertEqual(status, 503)
@@ -331,7 +331,7 @@ class ResourceAPITests(unittest.TestCase):
         def factory(**settings):
             return nvidia if settings["base_url"].endswith("11434") else amd
         with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
-             patch("openhybridai.api.OllamaClient", side_effect=factory), \
+             patch("openhybridai.api.create_runtime", side_effect=factory), \
              patch.object(StateStore, "record_event", record):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(self.infer, "nvidia")
@@ -411,7 +411,7 @@ class ResourceAPITests(unittest.TestCase):
         def factory(**settings):
             return nvidia if settings["base_url"].endswith("11434") else amd
         with patch("openhybridai.api.collect_resources", side_effect=snapshot), \
-             patch("openhybridai.api.OllamaClient", side_effect=factory):
+             patch("openhybridai.api.create_runtime", side_effect=factory):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(self.infer, "nvidia")
                 second = pool.submit(self.infer, "amd")
@@ -426,7 +426,7 @@ class ResourceAPITests(unittest.TestCase):
 
     def test_unvalidated_runtime_never_generates(self):
         client = self.client("unknown", lambda *args: "never")
-        with patch("openhybridai.api.OllamaClient", return_value=client):
+        with patch("openhybridai.api.create_runtime", return_value=client):
             self.assertEqual(self.infer("nvidia")[0], 503)
             client.generate.assert_not_called()
 
@@ -434,7 +434,7 @@ class ResourceAPITests(unittest.TestCase):
         client = self.client("nvidia", lambda *args: "ok")
         with patch("openhybridai.api.route_resident", return_value="nvidia") as route, \
              patch("openhybridai.api.collect_resources", side_effect=snapshot), \
-             patch("openhybridai.api.OllamaClient", return_value=client):
+             patch("openhybridai.api.create_runtime", return_value=client):
             status, _ = self.request("POST", "/v1/inference", {
                 "auto_route": True, "prefer_resident": True, "model": "test:tag",
                 "prompt": "private-test-text"})
@@ -451,7 +451,7 @@ class ResourceAPITests(unittest.TestCase):
         low["gpus"][0]["vram_used_bytes"] = 7000 * MIB
         with patch("openhybridai.api.route_resident", return_value="nvidia"), \
              patch("openhybridai.api.collect_resources", return_value=low), \
-             patch("openhybridai.api.OllamaClient", return_value=client):
+             patch("openhybridai.api.create_runtime", return_value=client):
             status, body = self.request("POST", "/v1/inference", {
                 "auto_route": True, "prefer_resident": True, "model": "test:tag",
                 "prompt": "private-test-text"})

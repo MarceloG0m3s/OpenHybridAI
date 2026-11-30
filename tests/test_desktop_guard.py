@@ -145,7 +145,7 @@ class DesktopGuardAPITests(unittest.TestCase):
         readings["gpus"][1]["utilization_percent"] = 95
         payload = {"model": "test:tag", "prompt": "private-test-text", "priority": "background"}
         with patch("openhybridai.api.collect_resources", return_value=readings), \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             status, body = self.request("POST", "/v1/inference", payload)
             self.assertEqual(status, 503)
             self.assertIn("desktop_utilization_high", body["reasons"])
@@ -168,7 +168,7 @@ class DesktopGuardAPITests(unittest.TestCase):
         readings["gpus"][1]["hotspot_c"] = 99
         with patch("openhybridai.api.route_local", return_value="amd") as route, \
              patch("openhybridai.api.collect_resources", return_value=readings), \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             status, body = self.request("POST", "/v1/inference", {
                 "model": "test:tag", "prompt": "hi", "auto_route": True})
             self.assertEqual(status, 503)
@@ -178,7 +178,7 @@ class DesktopGuardAPITests(unittest.TestCase):
 
     def test_telemetry_exception_refuses_dispatch(self):
         with patch("openhybridai.api.collect_resources", side_effect=OSError("unavailable")), \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             status, body = self.request("POST", "/v1/inference", {
                 "model": "test:tag", "prompt": "hi"})
             self.assertEqual(status, 503)

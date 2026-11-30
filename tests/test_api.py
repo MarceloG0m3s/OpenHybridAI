@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from openhybridai.api import make_server
 from openhybridai.runtime import OllamaError
+from openhybridai.runtime_contract import RuntimeAdapterError
 from openhybridai.storage import StoragePaths
 
 
@@ -45,7 +46,7 @@ class LocalAPITests(unittest.TestCase):
             conn.close()
 
     def test_remote_provider_rejected_before_runtime(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
                                            "provider": "cloud"}), 403)
             client.assert_not_called()
@@ -63,7 +64,7 @@ class LocalAPITests(unittest.TestCase):
 
 
     def test_named_runtime_selection(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             client.return_value.generate.return_value = "hello"
             client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
             self.assertEqual(self.request({"runtime": "amd", "model": "amd:tag", "prompt": "hi"}), 200)
@@ -71,27 +72,27 @@ class LocalAPITests(unittest.TestCase):
             client.return_value.generate.assert_called_once_with("amd:tag", "hi")
 
     def test_default_runtime_selection(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             client.return_value.generate.return_value = "hello"
             client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11434:0.40.19"
             self.assertEqual(self.request({"model": "test:tag", "prompt": "hi"}), 200)
             client.assert_called_once_with(base_url="http://127.0.0.1:11434", allowed_models=["test:tag"])
 
     def test_invalid_runtime_never_dispatches(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             for name in ("missing", "http://example.com", None, []):
                 self.assertEqual(self.request({"runtime": name, "model": "test:tag", "prompt": "hi"}), 400)
             client.assert_not_called()
 
 
     def test_unavailable_runtime_does_not_fall_back(self):
-        with patch("openhybridai.api.OllamaClient") as client:
-            client.return_value.generate.side_effect = OllamaError("unavailable")
+        with patch("openhybridai.api.create_runtime") as client:
+            client.return_value.generate.side_effect = RuntimeAdapterError("unavailable")
             self.assertEqual(self.request({"runtime": "amd", "model": "amd:tag", "prompt": "hi"}), 503)
             client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
 
     def test_named_status_route(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             client.return_value.status.return_value = {"state": "available"}
             conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
             try:
@@ -110,7 +111,7 @@ class LocalAPITests(unittest.TestCase):
         for path, name, port, allowed in (
                 ("/v1/residency", "nvidia", 11434, ["test:tag"]),
                 ("/v1/residency/amd", "amd", 11435, ["amd:tag"])):
-            with patch("openhybridai.api.OllamaClient") as client:
+            with patch("openhybridai.api.create_runtime") as client:
                 client.return_value.residency.return_value = {
                     "state": "available", "reported_model_count": 0,
                     "omitted_model_count": 0, "models": [], "total_reported_vram_bytes": 0}
@@ -130,7 +131,7 @@ class LocalAPITests(unittest.TestCase):
                     conn.close()
 
     def test_residency_failure_is_unknown_not_empty(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             client.return_value.residency.side_effect = OllamaError("private backend failure")
             conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
             try:
@@ -147,7 +148,7 @@ class LocalAPITests(unittest.TestCase):
                 conn.close()
 
     def test_residency_unknown_runtime_no_backend(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
             try:
                 conn.request("GET", "/v1/residency/missing")
@@ -159,7 +160,7 @@ class LocalAPITests(unittest.TestCase):
                 conn.close()
 
     def test_explicit_keep_alive_forwarded(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             client.return_value.generate.return_value = "hello"
             client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
             self.assertEqual(self.request({"runtime": "amd", "model": "amd:tag",
@@ -167,7 +168,7 @@ class LocalAPITests(unittest.TestCase):
             client.return_value.generate.assert_called_once_with("amd:tag", "hi", keep_alive_seconds=30)
 
     def test_invalid_keep_alive_rejected_before_backend(self):
-        with patch("openhybridai.api.OllamaClient") as client:
+        with patch("openhybridai.api.create_runtime") as client:
             for value in (None, 0, -1, 301, True, False, 10.0, "10", [], {}):
                 with self.subTest(value=value):
                     self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
@@ -189,7 +190,7 @@ class LocalAPITests(unittest.TestCase):
 
     def test_auto_route_opt_in_and_no_fallback(self):
         with patch("openhybridai.api.route_local", return_value="amd") as route, \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             client.return_value.generate.return_value = "hello"
             client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
             self.assertEqual(self.request({"auto_route": True, "model": "amd:tag", "prompt": "hi",
@@ -197,7 +198,7 @@ class LocalAPITests(unittest.TestCase):
             route.assert_called_once()
             client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
         with patch("openhybridai.api.route_local", side_effect=ValueError("No eligible runtime.")), \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             self.assertEqual(self.request({"auto_route": True, "model": "amd:tag", "prompt": "hi"}), 503)
             client.assert_not_called()
 
@@ -211,7 +212,7 @@ class LocalAPITests(unittest.TestCase):
 
     def test_scheduler_status_and_slot_released_after_failure(self):
         with patch("openhybridai.api.route_local", return_value="amd"), \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             client.return_value.generate.side_effect = OllamaError("unavailable")
             self.assertEqual(self.request({"auto_route": True, "model": "amd:tag", "prompt": "hi"}), 503)
             client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
@@ -227,7 +228,7 @@ class LocalAPITests(unittest.TestCase):
 
     def test_resident_preference_requires_boolean_auto_and_adaptive_guard(self):
         with patch("openhybridai.api.route_resident") as route, \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             for fields in ({"prefer_resident": 1}, {"prefer_resident": True},
                            {"auto_route": True, "prefer_resident": True},
                            {"auto_route": True, "prefer_resident": None}):

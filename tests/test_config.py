@@ -47,7 +47,7 @@ class ConfigTests(unittest.TestCase):
         for invalid in ("missing", "", "http://example.com", [], {}):
             with self.assertRaises(ValueError):
                 select_runtime(config, invalid)
-        with patch("openhybridai.config.OllamaClient") as client:
+        with patch("openhybridai.config.create_runtime") as client:
             client.return_value.status.side_effect = [
                 OllamaError("unavailable"), {"state": "available"}]
             statuses = probe_runtimes(config)

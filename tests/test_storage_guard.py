@@ -108,7 +108,7 @@ class GuardTests(unittest.TestCase):
         with patch("openhybridai.storage_guard._find_mount",
                    side_effect=StorageGuardError("missing")), \
              patch("openhybridai.api.StoragePaths.from_environment", return_value=paths), \
-             patch("openhybridai.cli.OllamaClient") as client, \
+             patch("openhybridai.cli.create_runtime") as client, \
              contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(StorageGuardError):
                 make_server()
