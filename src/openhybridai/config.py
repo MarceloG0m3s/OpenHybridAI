@@ -92,8 +92,7 @@ _MANAGED_REQUIRED = _MANAGED_SPEC_FIELDS | {"engine", "gpu_pci_address"}
 def _normalize_managed(config, storage):
     """Validate declarations without inspecting hardware, hashing files or starting servers.
 
-    Keep experimental managed runtimes separate from the public Ollama
-    selection, routing, guard and concurrency registries until integration.
+    Keep declarations separate from the Ollama selection and routing registry.
     """
     section = config.get("managed_runtimes", {})
     if not isinstance(section, dict) or len(section) > 8:
@@ -137,6 +136,32 @@ def _normalize_managed(config, storage):
             "gpu_pci_address": address, "startup_timeout": timeout,
         }
     config["managed_runtimes"] = normalized
+    return _normalize_managed_execution(config)
+
+
+def _normalize_managed_execution(config):
+    section = config.get("managed_execution", {})
+    if not isinstance(section, dict) or set(section) - {"enabled", "startup_budgets"}:
+        raise ValueError("Invalid managed_execution configuration.")
+    enabled = section.get("enabled", False)
+    budgets = section.get("startup_budgets", {})
+    if type(enabled) is not bool or not isinstance(budgets, dict):
+        raise ValueError("Invalid managed execution settings.")
+    for name, budget in budgets.items():
+        if (name not in config["managed_runtimes"] or not isinstance(budget, dict)
+                or set(budget) != {"ram_mib", "vram_mib"}
+                or any(type(v) is not int or not 1 <= v <= 1048576
+                       for v in budget.values())):
+            raise ValueError("Managed startup requires explicit positive RAM and VRAM budgets.")
+    if enabled:
+        guard = config["desktop_guard"]
+        if (not guard["enabled"] or not guard["adaptive_enabled"]
+                or config["concurrency"]["enabled"]
+                or not config["managed_runtimes"]
+                or set(budgets) != set(config["managed_runtimes"])):
+            raise ValueError("Managed execution requires adaptive Desktop Guard, sequential admission and all startup budgets.")
+    config["managed_execution"] = {"enabled": enabled,
+                                   "startup_budgets": {name: dict(b) for name, b in budgets.items()}}
     return config
 
 
@@ -151,8 +176,8 @@ def select_managed_runtime(config, name):
 def create_managed_runtime(config, name, paths, *, runtime_dir):
     """Construct a stopped manager only; caller must authorize startup and dispatch.
 
-    The PCI declaration is not hardware evidence. In particular CUDA UUID
-    to PCI correspondence must be checked by a future admission integration.
+    The PCI declaration is not hardware evidence. The supervised dispatch
+    integration must verify device identity before starting.
     """
     _, settings = select_managed_runtime(config, name)
     spec = LlamaServerSpec(**{key: settings[key] for key in _MANAGED_SPEC_FIELDS})
