@@ -12,7 +12,8 @@ from .config import load_config, select_runtime, probe_runtimes
 from .discovery import discover_system
 from .resources import collect_resources
 from .router import route_local, RoutingError
-from .runtime import OllamaClient, OllamaError
+from .runtime import create_runtime
+from .runtime_contract import RuntimeAdapterError
 from .policy import PolicyEngine
 from .state import StateStore
 from .storage import StoragePaths
@@ -126,7 +127,7 @@ def main(argv=None):
                 selected = route_local(config, args.model, validated)
                 print(f"Selected local runtime: {selected}", file=sys.stderr)
             name, settings = select_runtime(config, selected)
-            client = OllamaClient(**settings)
+            client = create_runtime(**settings)
             if args.ollama_command == "status":
                 _print_json({**client.status(), "runtime": name, "base_url": client.base_url})
                 return 0
@@ -156,7 +157,7 @@ def main(argv=None):
             return 0
     except KeyboardInterrupt:
         return 130
-    except (OllamaError, RoutingError, ValueError, OSError) as exc:
+    except (RuntimeAdapterError, RoutingError, ValueError, OSError) as exc:
         print(f"OpenHybridAI: {exc}", file=sys.stderr)
         return 1
     return 2
