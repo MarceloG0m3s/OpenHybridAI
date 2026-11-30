@@ -141,6 +141,23 @@ def make_server(port=8765):
                                           "base_url": settings["base_url"]})
                 except (OllamaError, ValueError) as exc:
                     self._send_json(503, {"state": "unavailable", "runtime": selected, "error": str(exc)})
+            elif route == "/v1/residency" or route.startswith("/v1/residency/"):
+                name = None if route == "/v1/residency" else route.removeprefix("/v1/residency/")
+                try:
+                    selected, _ = select_runtime(config, name)
+                except ValueError:
+                    self._send_json(404, {"error": "Unknown local runtime."})
+                    return
+                try:
+                    result = client(selected).residency()
+                except (OllamaError, ValueError):
+                    self._send_json(503, {"runtime": selected, "state": "unavailable",
+                                          "models": None, "reported_model_count": None,
+                                          "omitted_model_count": None,
+                                          "total_reported_vram_bytes": None,
+                                          "error": "Resident model information unavailable."})
+                    return
+                self._send_json(200, {"runtime": selected, **result})
             elif route == "/v1/capabilities":
                 system = discover_system()
                 statuses = probe_runtimes(config)
