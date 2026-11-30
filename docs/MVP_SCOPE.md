@@ -161,11 +161,11 @@ Two supervised sequential cold/warm pairs per reference runtime (Qwen3 4B, 4096 
 
 ### Experimental second engine and supervised lifecycle
 
-The internal llama.cpp adapter was validated on RTX 2060 CUDA and RX 6800 Vulkan via native Unix sockets ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). The supervised internal lifecycle manager is configurable through the separate managed catalog, but not dispatchable via public CLI or API; see [architecture](../ARCHITECTURE.md). Explicit operator authorization and guard checks remain mandatory; supervised lifecycle was validated on both reference GPUs ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)). No automatic model load, cloud fallback, mixed-engine concurrency or crash recovery is enabled.
+The internal llama.cpp adapter was validated on RTX 2060 CUDA and RX 6800 Vulkan via native Unix sockets ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). The supervised internal lifecycle manager is configurable through the separate managed catalog, and dispatchable only through the separate experimental explicit API opt-in, not through CLI; see [architecture](../ARCHITECTURE.md). Explicit operator authorization and guard checks remain mandatory; supervised lifecycle was validated on both reference GPUs ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)). No automatic model load, cloud fallback, mixed-engine concurrency or crash recovery is enabled.
 
 #### Managed runtime catalog (experimental)
 
-Add the optional top-level section alongside the existing `ollama` settings. The example is illustrative: replace image ID, absolute model path inside configured assets, digest, build and PCI with operator-approved values. CUDA uses `backend: "cuda"` and an explicit `GPU-...` UUID as `device`, with a separately declared PCI address; the correspondence is not validated by the loader. All fields except startup_timeout are required. Unknown fields, duplicate managed PCI/device, conflicting names, cloud aliases, outside-assets paths and unpinned image IDs are rejected. One managed definition per GPU; sharing PCI with an Ollama alternative is allowed but does not authorize concurrent use. Existing default, routing, guard and concurrency settings apply only to Ollama. Empty/omitted catalog means no managed runtimes. Configuration loading and manager construction perform no container operations, model hashing or device probing. No public dispatch or automatic startup. The runtime directory is supplied by a supervised caller when constructing a manager. Real startup and generation require separate authorization.
+Add the optional top-level section alongside the existing `ollama` settings. The example is illustrative: replace image ID, absolute model path inside configured assets, digest, build and PCI with operator-approved values. CUDA uses `backend: "cuda"` and an explicit `GPU-...` UUID as `device`, with a separately declared PCI address; the correspondence is not validated by the loader. All fields except startup_timeout are required. Unknown fields, duplicate managed PCI/device, conflicting names, cloud aliases, outside-assets paths and unpinned image IDs are rejected. One managed definition per GPU; sharing PCI with an Ollama alternative is allowed but does not authorize concurrent use. Existing default, automatic routing and parallel concurrency settings apply only to Ollama. Empty/omitted catalog means no managed runtimes. Configuration loading and manager construction perform no container operations, model hashing or device probing. No public dispatch or automatic startup from the catalog alone. The runtime directory is supplied by a supervised caller when constructing a manager. Real startup and generation require separate authorization.
 
 ```json
 {
@@ -181,6 +181,23 @@ Add the optional top-level section alongside the existing `ollama` settings. The
       "gpu_pci_address": "0000:2d:00.0",
       "expected_build": "b12843-918fe468d",
       "startup_timeout": 240
+    }
+  }
+}
+```
+
+#### Explicit managed API admission (experimental, opt-in)
+
+Opt-in `managed_execution` enables explicitly named managed runtimes on `POST /v1/inference` only. It requires adaptive Desktop Guard, sequential admission, and positive RAM/VRAM MiB startup budgets for every managed definition. All API inference requests share one slot from admission through cleanup. Managed requests require an exact authorized alias; keep_alive_seconds is refused, residency remains unsupported, and default/auto selection stays Ollama-only and direct CLI generation using this configuration is refused while enabled. Before creation, immediately before startup and immediately before generation, verify local PCI vendor/driver (and CUDA UUID-to-PCI via nvidia-smi), require all configured Ollama residency inventories completely empty, check the expected labeled container inventory, then collect fresh guard metrics and commit age/epoch. Startup adds the configured budgets to guard margins and refuses target utilization above 20% or unknown. One request starts, generates and removes one container; no response success before confirmed cleanup. Failed cleanup retains the manager and latches all API inference off in that process; a post-authorization Ollama error also latches in this opt-in mode. On restart, remaining labeled containers block dispatch; no automatic adoption, retry, forced eviction or cloud fallback. Only operational metadata is journaled, not prompts or responses; transient Unix keys are not persisted as reusable backend validation. The guard status includes managed aliases only while enabled, and /v1/runtimes exposes a separate configuration-only managed catalog. These are advisory checks, not a hard memory reservation, cross-process GPU lease, authenticated backend identity or continuous thermal cutoff. A trusted operator must exclude other API processes, direct CLI, backend clients and unrelated GPU jobs; an empty Ollama inventory is not proof of exclusive device ownership. Rootless container SELinux labeling is disabled by the lifecycle manager; isolation is reduced accordingly. Physical integration validation pending.
+
+Example for a catalog containing only llama-amd; include a budget for every configured managed name. Disabled by default. Budget values are illustrative, not universally safe. Use an explicit runtime, e.g. `{"runtime":"llama-amd","model":"qwen:4b","prompt":"Example"}`. Use the existing configured alias. Do not run direct CLI or external backend clients during managed operation.
+
+```json
+{
+  "managed_execution": {
+    "enabled": true,
+    "startup_budgets": {
+      "llama-amd": {"ram_mib": 3072, "vram_mib": 4096}
     }
   }
 }
@@ -363,11 +380,11 @@ Dois pares cold/warm sequenciais supervisionados por runtime de referência (Qwe
 
 ### Segundo motor experimental e ciclo de vida supervisionado
 
-O adaptador interno llama.cpp foi validado na RTX 2060 CUDA e RX 6800 Vulkan via socket Unix nativo ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). O gerenciador interno supervisionado é configurável pelo catálogo gerenciado separado, mas não despachável por CLI ou API pública; consulte a [arquitetura](../ARCHITECTURE.md). Autorização explícita do operador e verificações do guard continuam obrigatórias; ciclo de vida supervisionado validado nas duas GPUs de referência ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)). Sem carregamento automático de modelos, fallback em nuvem, concorrência multimotor ou recuperação após crash.
+O adaptador interno llama.cpp foi validado na RTX 2060 CUDA e RX 6800 Vulkan via socket Unix nativo ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). O gerenciador interno supervisionado é configurável pelo catálogo gerenciado separado, e despachável somente pela opção experimental explícita da API, não pela CLI; consulte a [arquitetura](../ARCHITECTURE.md). Autorização explícita do operador e verificações do guard continuam obrigatórias; ciclo de vida supervisionado validado nas duas GPUs de referência ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)). Sem carregamento automático de modelos, fallback em nuvem, concorrência multimotor ou recuperação após crash.
 
 #### Catálogo de runtimes gerenciados (experimental)
 
-Acrescente a seção opcional de nível raiz junto das configurações `ollama` existentes. O exemplo é ilustrativo: substitua ID da imagem, caminho absoluto dentro dos ativos configurados, hash, build e PCI por valores aprovados pelo operador. CUDA usa `backend: "cuda"` e UUID explícito `GPU-...` como `device`, com endereço PCI declarado separadamente; o carregador não valida a correspondência. Todos os campos exceto startup_timeout são obrigatórios. Campos desconhecidos, PCI/dispositivo duplicado no catálogo, nomes conflitantes, aliases cloud, caminhos fora dos ativos e IDs de imagem não fixos são recusados. Uma definição gerenciada por GPU; compartilhar PCI com alternativa Ollama é permitido, mas não autoriza uso simultâneo. Padrão, roteamento, guard e concorrência existentes se aplicam somente ao Ollama. Catálogo vazio/omitido significa nenhum runtime gerenciado. Carregamento da configuração e construção do gerenciador não operam contêineres, calculam hash de modelos ou consultam dispositivos. Sem despacho público ou início automático. O diretório de runtime é fornecido pelo chamador supervisionado na construção. Início e geração reais exigem autorização separada.
+Acrescente a seção opcional de nível raiz junto das configurações `ollama` existentes. O exemplo é ilustrativo: substitua ID da imagem, caminho absoluto dentro dos ativos configurados, hash, build e PCI por valores aprovados pelo operador. CUDA usa `backend: "cuda"` e UUID explícito `GPU-...` como `device`, com endereço PCI declarado separadamente; o carregador não valida a correspondência. Todos os campos exceto startup_timeout são obrigatórios. Campos desconhecidos, PCI/dispositivo duplicado no catálogo, nomes conflitantes, aliases cloud, caminhos fora dos ativos e IDs de imagem não fixos são recusados. Uma definição gerenciada por GPU; compartilhar PCI com alternativa Ollama é permitido, mas não autoriza uso simultâneo. Padrão, roteamento automático e concorrência paralela existentes se aplicam somente ao Ollama. Catálogo vazio/omitido significa nenhum runtime gerenciado. Carregamento da configuração e construção do gerenciador não operam contêineres, calculam hash de modelos ou consultam dispositivos. Sem despacho público ou início automático a partir do catálogo sozinho. O diretório de runtime é fornecido pelo chamador supervisionado na construção. Início e geração reais exigem autorização separada.
 
 ```json
 {
@@ -383,6 +400,23 @@ Acrescente a seção opcional de nível raiz junto das configurações `ollama` 
       "gpu_pci_address": "0000:2d:00.0",
       "expected_build": "b12843-918fe468d",
       "startup_timeout": 240
+    }
+  }
+}
+```
+
+#### Admissão gerenciada explícita pela API (experimental, opcional)
+
+A opção `managed_execution` habilita runtimes gerenciados com nome explícito somente em `POST /v1/inference`. Exige Desktop Guard adaptativo, admissão sequencial e orçamentos positivos de RAM/VRAM em MiB para iniciar cada definição gerenciada. Todas as inferências da API compartilham uma vaga desde a admissão até a limpeza. Solicitações gerenciadas exigem alias autorizado exato; keep_alive_seconds é recusado, residência permanece não suportada e seleção padrão/automática continua somente Ollama e geração direta pela CLI usando esta configuração é recusada enquanto habilitada. Antes da criação, imediatamente antes do início e da geração, verifica fornecedor/driver PCI local (e UUID CUDA–PCI via nvidia-smi), exige inventários de residência de todos os Ollama configurados completamente vazios, verifica inventário esperado de contêineres rotulados, coleta métricas atuais do guard e confirma idade/época. O início acrescenta os orçamentos às margens do guard e recusa utilização da GPU alvo acima de 20% ou desconhecida. Cada solicitação inicia, gera e remove um contêiner; não retorna sucesso antes de confirmar a limpeza. Falha de limpeza retém o gerenciador e bloqueia todas as inferências da API no processo; erro Ollama após autorização também ativa bloqueio nesse modo opcional. Após reinício, contêineres rotulados restantes bloqueiam despacho; sem adoção automática, retry, descarregamento forçado ou fallback cloud. Registra somente metadados operacionais, não prompts ou respostas; chaves Unix transitórias não são persistidas como validação reutilizável. O status do guard inclui aliases gerenciados somente quando habilitado e /v1/runtimes apresenta catálogo gerenciado separado, apenas de configuração. São verificações consultivas, não reserva rígida, lease de GPU entre processos, identidade autenticada do backend ou corte térmico contínuo. O operador confiável deve excluir outros processos da API, CLI direta, clientes de backend e outras cargas de GPU; inventário Ollama vazio não comprova exclusividade física. O gerenciador desativa rotulagem SELinux dos contêineres rootless, reduzindo o isolamento. Validação física integrada pendente.
+
+Exemplo para catálogo contendo apenas llama-amd; inclua orçamento para cada nome gerenciado configurado. Desabilitado por padrão. Valores ilustrativos, não universalmente seguros. Use runtime explícito, por exemplo `{"runtime":"llama-amd","model":"qwen:4b","prompt":"Exemplo"}`. Use o alias configurado. Não execute CLI direta ou clientes externos dos backends durante a operação gerenciada.
+
+```json
+{
+  "managed_execution": {
+    "enabled": true,
+    "startup_budgets": {
+      "llama-amd": {"ram_mib": 3072, "vram_mib": 4096}
     }
   }
 }

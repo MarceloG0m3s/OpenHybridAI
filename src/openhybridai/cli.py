@@ -114,6 +114,8 @@ def main(argv=None):
                 _print_json({"default_runtime": config["default_runtime"],
                              "runtimes": probe_runtimes(config)})
                 return 0
+            if args.ollama_command == "run" and config["managed_execution"]["enabled"]:
+                raise ValueError("Use the sequential API for inference while managed execution is enabled.")
             selected = args.runtime
             if args.ollama_command == "run" and args.auto_route:
                 if selected is not None:

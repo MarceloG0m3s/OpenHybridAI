@@ -1,0 +1,325 @@
+import contextlib
+import io
+import http.client
+import json
+import socket
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+from openhybridai.api import make_server
+from openhybridai.cli import main
+from openhybridai.config import load_config
+from openhybridai.managed_dispatch import ManagedDispatch, verify_device, guard_configuration
+from openhybridai.runtime_contract import DispatchRefused, RuntimeAdapterError
+from openhybridai.storage import StoragePaths
+
+MIB = 1024 * 1024
+UUID = "GPU-12345678-abcd-abcd-abcd-123456789abc"
+EMPTY = {"state": "available", "reported_model_count": 0,
+         "omitted_model_count": 0, "models": [], "total_reported_vram_bytes": 0}
+
+
+class FakeManager:
+    def __init__(self, fail=None):
+        self.state = "stopped"
+        self.container_name = None
+        self.fail = fail
+        self.starts = 0
+        self.generations = 0
+        self.stops = 0
+
+    def start(self, *, before_start):
+        self.container_name = "ohai-test"
+        self.state = "starting"
+        before_start()
+        self.starts += 1
+        self.state = "ready"
+
+    def generate(self, prompt, *, before_send):
+        before_send()
+        self.generations += 1
+        if self.fail == "generation":
+            raise RuntimeAdapterError("private backend failure")
+        return "answer"
+
+    def stop(self):
+        self.stops += 1
+        if self.fail == "cleanup":
+            self.state = "cleanup_failed"
+            raise RuntimeAdapterError("private cleanup failure")
+        self.container_name = None
+        self.state = "stopped"
+
+
+class ManagedDispatchTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        self.paths = StoragePaths(root / "config", root / "state", root / "assets")
+        self.paths.config_dir.mkdir()
+        self.data = {
+            "ollama": {"default_runtime": "nvidia", "runtimes": {
+                "nvidia": {"base_url": "127.0.0.1:11434", "allowed_models": ["qwen:4b"]},
+                "amd": {"base_url": "127.0.0.1:11435", "allowed_models": ["qwen:4b"]}}},
+            "routing": {"gpu_pci_addresses": {"nvidia": "0000:04:00.0", "amd": "0000:2d:00.0"}},
+            "desktop_guard": {"enabled": True, "adaptive_enabled": True,
+                              "desktop_gpu_pci_address": "0000:2d:00.0"},
+            "managed_runtimes": {"llama-amd": {
+                "engine": "llama.cpp", "backend": "vulkan", "device": "0000:2d:00.0",
+                "gpu_pci_address": "0000:2d:00.0", "image_id": "a" * 64,
+                "model_file": str(self.paths.assets_dir / "model.gguf"),
+                "model_sha256": "b" * 64, "model_alias": "qwen:4b",
+                "expected_build": "b12843-918fe468d"}},
+            "managed_execution": {"enabled": True, "startup_budgets": {
+                "llama-amd": {"ram_mib": 3072, "vram_mib": 4096}}},
+        }
+        self.config = self.load(self.data)
+        self.fake = FakeManager()
+        self.guard = Mock()
+        self.guard.check.side_effect = lambda *a: ([], {
+            "fresh_started_monotonic": 10, "observation_epoch": 0,
+            "fresh_metrics": {"memory": {"total_bytes": 16000*MIB, "available_bytes": 10000*MIB},
+                              "target_gpu": {"vram_total_bytes": 16000*MIB,
+                                             "vram_used_bytes": 1000*MIB,
+                                             "utilization_percent": 0}}})
+        self.guard.commit_decision.return_value = []
+        self.store = Mock()
+        self.dispatch = ManagedDispatch(self.config, self.paths, self.guard, self.store)
+        self.command = self.enterContext(patch("openhybridai.managed_dispatch._command",
+            side_effect=lambda *a: (self.fake.container_name + "\n") if self.fake.container_name else ""))
+        self.device = self.enterContext(patch("openhybridai.managed_dispatch.verify_device"))
+        self.factory = self.enterContext(patch("openhybridai.managed_dispatch.create_managed_runtime",
+                                               return_value=self.fake))
+        self.ollama = self.enterContext(patch("openhybridai.managed_dispatch.create_runtime"))
+        self.ollama.return_value.residency.return_value = EMPTY
+        self.enterContext(patch.dict("os.environ", {"XDG_RUNTIME_DIR": str(root)}))
+
+    def load(self, data):
+        (self.paths.config_dir / "config.json").write_text(json.dumps(data))
+        return load_config(self.paths)
+
+    def run_managed(self):
+        return self.dispatch.run("llama-amd", "qwen:4b", "test", "foreground")
+
+    def test_opt_in_requires_guard_sequential_and_complete_budgets(self):
+        for settings in ({"enabled": True}, {"enabled": True, "startup_budgets": {}},
+                         {"enabled": "yes"}, {"enabled": True, "startup_budgets": {
+                             "llama-amd": {"ram_mib": True, "vram_mib": 4096}}}):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                self.load({**self.data, "managed_execution": settings})
+        with self.assertRaises(ValueError):
+            self.load({**self.data, "desktop_guard": {"enabled": False}})
+        with self.assertRaises(ValueError):
+            self.load({**self.data, "concurrency": {"enabled": True, "runtime_budgets": {
+                name: {"ram_mib": 1, "vram_mib": 1} for name in ("nvidia", "amd")}}})
+        default = self.load({k: v for k, v in self.data.items() if k != "managed_execution"})
+        self.assertFalse(default["managed_execution"]["enabled"])
+
+    def test_guard_view_keeps_aliases_separate_from_ollama_router(self):
+        view = guard_configuration(self.config)
+        self.assertEqual(view["routing"]["gpu_pci_addresses"]["llama-amd"], "0000:2d:00.0")
+        self.assertNotIn("llama-amd", self.config["runtimes"])
+        self.assertNotIn("llama-amd", self.config["routing"]["gpu_pci_addresses"])
+
+    def test_success_has_three_fresh_authorizations_and_cleanup(self):
+        self.assertEqual(self.run_managed(), "answer")
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 1, 1))
+        self.assertEqual(self.guard.check.call_count, 3)
+        self.assertEqual(self.guard.commit_decision.call_count, 3)
+        self.assertEqual(self.ollama.return_value.residency.call_count, 6)
+        self.assertEqual(self.device.call_count, 3)
+        self.assertFalse(self.dispatch.uncertain.is_set())
+
+    def test_orphan_and_nonempty_ollama_block_before_construction(self):
+        self.command.side_effect = None
+        self.command.return_value = "orphan\n"
+        with self.assertRaises(DispatchRefused):
+            self.run_managed()
+        self.command.return_value = ""
+        self.ollama.return_value.residency.return_value = {**EMPTY, "state": "partial"}
+        with self.assertRaises(DispatchRefused):
+            self.run_managed()
+        self.factory.assert_not_called()
+
+    def test_startup_budget_and_busy_target_refuse(self):
+        self.guard.check.side_effect = None
+        self.guard.check.return_value = ([], {"fresh_metrics": {
+            "memory": {"total_bytes": 16000*MIB, "available_bytes": 3000*MIB},
+            "target_gpu": {"vram_total_bytes": 16000*MIB,
+                           "vram_used_bytes": 14000*MIB, "utilization_percent": 50}}})
+        with self.assertRaises(DispatchRefused) as error:
+            self.run_managed()
+        self.assertIn("managed_startup_ram_low_or_unknown", error.exception.reasons)
+        self.assertIn("managed_startup_vram_low_or_unknown", error.exception.reasons)
+        self.assertIn("managed_startup_gpu_busy_or_unknown", error.exception.reasons)
+        self.factory.assert_not_called()
+
+    def test_second_startup_check_refused_and_cleaned(self):
+        self.guard.commit_decision.side_effect = [[], ["fresh_telemetry_expired"]]
+        with self.assertRaises(DispatchRefused):
+            self.run_managed()
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (0, 0, 1))
+        self.assertFalse(self.dispatch.uncertain.is_set())
+
+    def test_generation_check_refused_and_cleaned(self):
+        self.guard.commit_decision.side_effect = [[], [], ["telemetry_unavailable"]]
+        with self.assertRaises(DispatchRefused):
+            self.run_managed()
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 0, 1))
+
+    def test_generation_error_cleanup_and_no_retry(self):
+        self.fake.fail = "generation"
+        with self.assertRaises(RuntimeAdapterError):
+            self.run_managed()
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 1, 1))
+        self.assertFalse(self.dispatch.uncertain.is_set())
+
+    def test_cleanup_failure_latches_all_future_work(self):
+        self.fake.fail = "cleanup"
+        with self.assertRaises(RuntimeAdapterError):
+            self.run_managed()
+        self.assertTrue(self.dispatch.uncertain.is_set())
+        self.assertIs(self.dispatch.failed_manager, self.fake)
+        with self.assertRaises(DispatchRefused):
+            self.dispatch.require_clear()
+        with self.assertRaises(DispatchRefused):
+            self.run_managed()
+        self.assertEqual(self.fake.starts, 1)
+
+    def test_cuda_uuid_pci_matching_and_mismatch(self):
+        # Undo the dispatch-level mock by using the imported real function.
+        settings = {"backend": "cuda", "device": UUID, "gpu_pci_address": "0000:04:00.0"}
+        with patch("pathlib.Path.read_text", return_value="0x10de\n"), \
+                patch("pathlib.Path.resolve", return_value=Path("/drivers/nvidia")):
+            self.command.side_effect = None
+            self.command.return_value = UUID + ", 00000000:04:00.0\n"
+            verify_device(settings)
+            self.command.return_value = UUID + ", 00000000:05:00.0\n"
+            with self.assertRaises(DispatchRefused):
+                verify_device(settings)
+
+    def test_vulkan_vendor_driver_mismatch(self):
+        settings = self.config["managed_runtimes"]["llama-amd"]
+        with patch("pathlib.Path.read_text", return_value="0x1002"), \
+                patch("pathlib.Path.resolve", return_value=Path("/drivers/amdgpu")):
+            verify_device(settings)
+        with patch("pathlib.Path.read_text", return_value="0x10de"), \
+                patch("pathlib.Path.resolve", return_value=Path("/drivers/amdgpu")):
+            with self.assertRaises(DispatchRefused):
+                verify_device(settings)
+
+    def start_api(self):
+        gpu = {"status": "available", "temperature_c": 45, "hotspot_c": 50,
+               "memory_temperature_c": 50, "vram_total_bytes": 16000*MIB,
+               "vram_used_bytes": 1000*MIB, "utilization_percent": 0}
+        snapshot = {"memory": {"total_bytes": 16000*MIB, "available_bytes": 10000*MIB,
+                               "swap_total_bytes": 0, "swap_used_bytes": 0},
+                    "cpu": {"utilization_percent": 1}, "gpus": [
+                        {**gpu, "pci_address": address} for address in ("0000:04:00.0", "0000:2d:00.0")]}
+        self.enterContext(patch("openhybridai.api.collect_resources", return_value=snapshot))
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        with patch("openhybridai.api.StoragePaths.from_environment", return_value=self.paths):
+            server = make_server(port)
+        self.addCleanup(server.server_close)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.shutdown)
+        self.port = port
+
+    def request(self, route="/v1/inference", **payload):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("POST" if payload else "GET", route,
+                         json.dumps(payload) if payload else None,
+                         headers={"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                return response.status, json.loads(response.read())
+        finally:
+            conn.close()
+
+    def test_api_explicit_dispatch_rejects_options_and_preserves_auto_registry(self):
+        self.start_api()
+        with patch("openhybridai.api.create_runtime") as ollama:
+            for fields, status in (({"keep_alive_seconds": 10}, 400), ({"model": "bad:tag"}, 403),
+                                   ({"auto_route": True}, 400)):
+                code, _ = self.request(**{"runtime": "llama-amd", "model": "qwen:4b",
+                                         "prompt": "test", **fields})
+                self.assertEqual(code, status)
+            self.factory.assert_not_called()
+            code, body = self.request(runtime="llama-amd", model="qwen:4b", prompt="test")
+            self.assertEqual((code, body["response"]), (200, "answer"))
+            ollama.assert_not_called()
+        self.assertEqual(self.request("/v1/residency/llama-amd")[0], 404)
+        self.assertEqual(self.request("/v1/scheduler")[1]["active"], 0)
+
+    def test_api_cleanup_failure_blocks_ollama_and_managed(self):
+        self.start_api()
+        self.fake.fail = "cleanup"
+        self.assertEqual(self.request(runtime="llama-amd", model="qwen:4b", prompt="test")[0], 503)
+        self.assertTrue(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
+        with patch("openhybridai.api.create_runtime") as ollama:
+            for name in ("amd", "llama-amd"):
+                self.assertEqual(self.request(runtime=name, model="qwen:4b", prompt="test")[0], 503)
+            ollama.assert_not_called()
+        self.assertEqual(self.fake.starts, 1)
+
+    def test_api_shared_slot_serializes_ollama_behind_managed(self):
+        self.start_api()
+        active, release, ollama_started = threading.Event(), threading.Event(), threading.Event()
+        original = self.fake.generate
+        def generate(prompt, *, before_send):
+            active.set()
+            if not release.wait(5):
+                raise RuntimeAdapterError("test timed out")
+            return original(prompt, before_send=before_send)
+        self.fake.generate = generate
+        results = {}
+        def call(name):
+            results[name] = self.request(runtime=name, model="qwen:4b", prompt="test")[0]
+        with patch("openhybridai.api.create_runtime") as ollama:
+            def ollama_generate(model, prompt, *, before_send):
+                before_send()
+                ollama_started.set()
+                return "ollama answer"
+            ollama.return_value.generate.side_effect = ollama_generate
+            ollama.return_value.validation_key = "test-key"
+            first = threading.Thread(target=call, args=("llama-amd",))
+            second = threading.Thread(target=call, args=("amd",))
+            first.start()
+            try:
+                self.assertTrue(active.wait(3))
+                second.start()
+                self.assertFalse(ollama_started.wait(0.2))
+                self.assertEqual(self.request("/v1/scheduler")[1]["active"], 1)
+            finally:
+                release.set()
+                first.join(7)
+                if second.ident is not None:
+                    second.join(7)
+            self.assertEqual(results, {"llama-amd": 200, "amd": 200})
+            self.assertTrue(ollama_started.is_set())
+
+    def test_cli_direct_generation_refused_in_managed_mode(self):
+        with patch("openhybridai.cli.StoragePaths.from_environment", return_value=self.paths), \
+                patch("openhybridai.cli.create_runtime") as client, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(main(["ollama", "run", "--model", "qwen:4b", "--prompt", "test"]), 1)
+            self.assertIn("sequential API", stderr.getvalue())
+            client.assert_not_called()
+
+    def test_ollama_post_dispatch_failure_latches_managed_mode(self):
+        self.start_api()
+        with patch("openhybridai.api.create_runtime") as ollama:
+            def fail(model, prompt, *, before_send):
+                before_send()
+                raise RuntimeAdapterError("uncertain")
+            ollama.return_value.generate.side_effect = fail
+            self.assertEqual(self.request(runtime="amd", model="qwen:4b", prompt="test")[0], 503)
+        self.assertTrue(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
+        self.assertEqual(self.request(runtime="llama-amd", model="qwen:4b", prompt="test")[0], 503)
+        self.factory.assert_not_called()
