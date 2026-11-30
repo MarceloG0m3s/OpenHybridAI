@@ -46,8 +46,9 @@ class LocalRuntimeAdapter(Protocol):
     """
 
     base_url: str
-    host: str
-    port: int
+    # Socket-only adapters have no TCP host or port.
+    host: str | None
+    port: int | None
     validation_key: str | None
     capabilities: RuntimeCapabilities
 

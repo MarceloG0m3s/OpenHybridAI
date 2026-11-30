@@ -9,7 +9,10 @@ import hashlib
 import http.client
 import json
 import math
+import os
 import re
+import socket
+import stat
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
@@ -23,24 +26,77 @@ _GENERATION_PATH = "/v1/chat/completions"
 _BUILD = re.compile(r"b[0-9]{1,12}-[0-9a-fA-F]{6,64}")
 
 
+def _validate_socket_path(path):
+    if (not isinstance(path, str) or not path.startswith("/")
+            or path.startswith("//") or not path.endswith(".sock")
+            or any(ord(c) < 32 or ord(c) == 127 for c in path)
+            or os.path.normpath(path) != path):
+        raise ValueError("An absolute canonical Unix socket path is required.")
+    if len(os.fsencode(path)) > 107:
+        raise ValueError("Unix socket path is too long.")
+    if not hasattr(socket, "AF_UNIX") or not hasattr(os, "geteuid"):
+        raise ValueError("Unix socket transport is unsupported on this platform.")
+    return path
+
+
+class _UnixHTTPConnection(http.client.HTTPConnection):
+    """HTTP over a filesystem Unix socket; never opens a TCP connection."""
+
+    def __init__(self, socket_path, *, timeout):
+        super().__init__("localhost", timeout=timeout)
+        self.socket_path = socket_path
+
+    def connect(self):
+        path = self.socket_path
+        parent = os.path.dirname(path)
+        if os.path.realpath(path) != path:
+            raise OSError("Unix socket path must not contain symlinks.")
+        directory = os.lstat(parent)
+        endpoint = os.lstat(path)
+        uid = os.geteuid()
+        if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != uid
+                or directory.st_mode & 0o077
+                or not stat.S_ISSOCK(endpoint.st_mode) or endpoint.st_uid != uid):
+            raise OSError("Unix socket must be owned by the user in a private directory.")
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect(path)
+        except BaseException:
+            sock.close()
+            raise
+        self.sock = sock
+
+
 class LlamaCppClient:
     capabilities = RuntimeCapabilities(
         text_generation=True, read_only_residency=False,
         bounded_keep_alive=False, pre_dispatch_hook=True,
     )
 
-    def __init__(self, *, base_url, allowed_models, model_path, timeout=300.0):
-        if not isinstance(base_url, str) or not base_url or any(
-                c.isspace() or ord(c) < 32 or ord(c) == 127 for c in base_url):
-            raise ValueError("An explicit local llama-server endpoint is required.")
-        if "://" not in base_url:
-            base_url = "http://" + base_url
-        parsed = urlsplit(base_url)
-        if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1"}
-                or parsed.username is not None or parsed.password is not None
-                or parsed.path not in {"", "/"} or "?" in base_url or "#" in base_url
-                or parsed.port is None or not 1 <= parsed.port <= 65535):
-            raise ValueError("Only literal loopback HTTP llama-server endpoints are allowed.")
+    def __init__(self, *, base_url=None, socket_path=None, allowed_models,
+                 model_path, timeout=300.0):
+        self.socket_path = None
+        if socket_path is not None:
+            if base_url is not None:
+                raise ValueError("Choose exactly one llama-server transport.")
+            self.socket_path = _validate_socket_path(socket_path)
+            self.host, self.port = None, None
+            self.base_url = "unix://" + self.socket_path
+        else:
+            if not isinstance(base_url, str) or not base_url or any(
+                    c.isspace() or ord(c) < 32 or ord(c) == 127 for c in base_url):
+                raise ValueError("An explicit local llama-server endpoint is required.")
+            if "://" not in base_url:
+                base_url = "http://" + base_url
+            parsed = urlsplit(base_url)
+            if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1"}
+                    or parsed.username is not None or parsed.password is not None
+                    or parsed.path not in {"", "/"} or "?" in base_url or "#" in base_url
+                    or parsed.port is None or not 1 <= parsed.port <= 65535):
+                raise ValueError("Only literal loopback HTTP llama-server endpoints are allowed.")
+            self.host, self.port = parsed.hostname, parsed.port
+            self.base_url = f"http://{parsed.netloc}"
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 600:
             raise ValueError("Invalid llama-server timeout.")
         if (not isinstance(allowed_models, (list, tuple)) or len(allowed_models) != 1
@@ -52,8 +108,6 @@ class LlamaCppClient:
                 or "\\" in model_path or ".." in PurePosixPath(model_path).parts
                 or PurePosixPath(model_path).suffix.lower() != ".gguf"):
             raise ValueError("An explicit absolute server-side GGUF path is required.")
-        self.host, self.port = parsed.hostname, parsed.port
-        self.base_url = f"http://{parsed.netloc}"
         self.timeout = timeout
         self.model = allowed_models[0]
         self.allowed_models = frozenset(allowed_models)
@@ -62,10 +116,11 @@ class LlamaCppClient:
 
     def _request(self, path, payload=None, *, before_send=None):
         body = None if payload is None else json.dumps(payload).encode("utf-8")
-        conn = http.client.HTTPConnection(
-            self.host, self.port,
-            timeout=self.timeout if path == _GENERATION_PATH else 5.0,
-        )
+        timeout = self.timeout if path == _GENERATION_PATH else 5.0
+        if self.socket_path is None:
+            conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
+        else:
+            conn = _UnixHTTPConnection(self.socket_path, timeout=timeout)
         try:
             if before_send is not None:
                 before_send()
@@ -92,7 +147,11 @@ class LlamaCppClient:
     def _key(self, build):
         identity = json.dumps([self.model, self.model_path], ensure_ascii=True)
         suffix = hashlib.sha256(identity.encode("ascii")).hexdigest()
-        return f"runtime:llama.cpp:{self.base_url}:{build}:{suffix}"
+        endpoint = self.base_url
+        if self.socket_path is not None:
+            path_hash = hashlib.sha256(os.fsencode(self.socket_path)).hexdigest()
+            endpoint = f"unix:sha256:{path_hash}"
+        return f"runtime:llama.cpp:{endpoint}:{build}:{suffix}"
 
     def status(self):
         if self._request("/health").get("status") != "ok":
