@@ -59,7 +59,7 @@ The roadmap is a planning document. Priorities and phase contents may be revised
 
 A phase status applies only to the scope described in that phase. Initial hardware validation, for example, does not mean that a reusable diagnostic tool or broad compatibility matrix already exists.
 
-**Implementation checkpoint — 29 November 2026 (through PR #16):** The local-first foundation is operational on the Bazzite reference workstation. See [MVP scope](docs/MVP_SCOPE.md) for configuration and safety boundaries.
+**Implementation checkpoint — 30 November 2026 (through PR #21):** The local-first foundation is operational on the Bazzite reference workstation. See [MVP scope](docs/MVP_SCOPE.md) for configuration and safety boundaries.
 
 | Delivered capability | Evidence / maturity |
 |---|---|
@@ -69,11 +69,13 @@ A phase status applies only to the scope described in that phase. Initial hardwa
 | Desktop Guard and adaptive recovery | Experimental, opt-in; guard and recovery regression checks and reference tests |
 | Resource-aware concurrent admission and final dispatch safety | Experimental, opt-in; [PR #13 hardware report](https://github.com/MarceloG0m3s/OpenHybridAI/pull/13#issuecomment-7264887234), [PR #15](https://github.com/MarceloG0m3s/OpenHybridAI/pull/15) |
 | Resident Model Manager (read-only inventory) | [PR #16 hardware report](https://github.com/MarceloG0m3s/OpenHybridAI/pull/16#issuecomment-7265260727): empty, loaded and naturally expired states verified on both runtimes |
-| Explicit bounded model retention | Current implementation step: per-inference opt-in keep_alive_seconds 1–300; hardware validation pending |
+| Explicit bounded model retention | [PR #17](https://github.com/MarceloG0m3s/OpenHybridAI/pull/17#issuecomment-7265578247): intervals validated on both Ollama runtimes |
+| Resident-aware routing and shared runtime interface | [PR #18](https://github.com/MarceloG0m3s/OpenHybridAI/pull/18#issuecomment-7266605770), [PR #19](https://github.com/MarceloG0m3s/OpenHybridAI/pull/19#issuecomment-7267125733); opt-in routing, no budget discount |
+| Experimental llama.cpp adapter and native Unix transport | [PR #20](https://github.com/MarceloG0m3s/OpenHybridAI/pull/20#issuecomment-7267995015), [PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786): CUDA and Vulkan generation, refusal and cleanup validated sequentially; not exposed by public API |
 
-Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #16 passed 116 tests on Python 3.11–3.13; local tests reported OK.
+Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #21 passed 151 tests on Python 3.11–3.13; local tests reported OK.
 
-Next: validate bounded retention, assess safe resident-aware admission without weakening guard margins, establish matched sequential/parallel benchmarks and desktop responsiveness tests, expand reproducibility and compatibility coverage. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
+Next: supervised llama-server lifecycle (PR #22, hardware validation pending), mixed-engine configuration, scheduler integration, investigation of the reproducible CUDA first-request delay, matched benchmarks and desktop responsiveness tests. The PR #21 second requests measured 88.89 CUDA and 133.71 Vulkan decode tokens/s; different output lengths and few samples, not a definitive benchmark. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
 
 ## 1.3 Development phases
 
@@ -147,7 +149,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 03 — Local AI execution
 
-**Status:** Initial local execution delivered and validated on the reference AMD/NVIDIA runtimes; broader CPU/runtime compatibility pending.
+**Status:** Ollama public execution validated; internal llama.cpp CUDA/Vulkan validated via native Unix sockets; lifecycle validation, public mixed-engine configuration and broader CPU/runtime compatibility pending.
 
 **Objective:** Establish the first supported local inference path and a consistent way to identify usable execution backends.
 
@@ -413,7 +415,7 @@ O roadmap é um documento de planejamento. Prioridades e conteúdo das fases pod
 
 O status de uma fase se aplica somente ao escopo descrito nela. A validação inicial de hardware, por exemplo, não significa que já exista uma ferramenta de diagnóstico reutilizável ou uma matriz ampla de compatibilidade.
 
-**Marco de implementação — 29 de novembro de 2026 (até o PR #16):** A base local-first está operacional na estação de referência Bazzite. Consulte o [escopo do MVP](docs/MVP_SCOPE.md) para configuração e limites de segurança.
+**Marco de implementação — 30 de novembro de 2026 (até o PR #21):** A base local-first está operacional na estação de referência Bazzite. Consulte o [escopo do MVP](docs/MVP_SCOPE.md) para configuração e limites de segurança.
 
 | Capacidade entregue | Evidência / maturidade |
 |---|---|
@@ -423,11 +425,13 @@ O status de uma fase se aplica somente ao escopo descrito nela. A validação in
 | Desktop Guard e recuperação adaptativa | Experimental, opcional; regressões de proteção/recuperação e testes de referência |
 | Admissão concorrente ciente de recursos e segurança final de despacho | Experimental, opcional; [relatório de hardware do PR #13](https://github.com/MarceloG0m3s/OpenHybridAI/pull/13#issuecomment-7264887234), [PR #15](https://github.com/MarceloG0m3s/OpenHybridAI/pull/15) |
 | Resident Model Manager (inventário somente de leitura) | [Relatório de hardware do PR #16](https://github.com/MarceloG0m3s/OpenHybridAI/pull/16#issuecomment-7265260727): estados vazio, carregado e expirado naturalmente verificados nos dois runtimes |
-| Permanência explícita e limitada de modelos | Etapa atual de implementação: keep_alive_seconds opcional por inferência de 1 a 300; validação no hardware pendente |
+| Permanência explícita e limitada de modelos | [PR #17](https://github.com/MarceloG0m3s/OpenHybridAI/pull/17#issuecomment-7265578247): intervalos validados nos dois runtimes Ollama |
+| Roteamento ciente de residência e interface compartilhada | [PR #18](https://github.com/MarceloG0m3s/OpenHybridAI/pull/18#issuecomment-7266605770), [PR #19](https://github.com/MarceloG0m3s/OpenHybridAI/pull/19#issuecomment-7267125733); roteamento opcional, sem desconto de orçamento |
+| Adaptador experimental llama.cpp e Unix nativo | [PR #20](https://github.com/MarceloG0m3s/OpenHybridAI/pull/20#issuecomment-7267995015), [PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786): geração CUDA e Vulkan, recusa e limpeza validadas sequencialmente; sem exposição pela API pública |
 
-Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #16 aprovou 116 testes em Python 3.11–3.13; testes locais reportados como OK.
+Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #21 aprovou 151 testes em Python 3.11–3.13; testes locais reportados como OK.
 
-Próximos passos: validar permanência limitada, avaliar admissão ciente de residência sem reduzir margens de proteção, estabelecer benchmarks sequenciais/paralelos comparáveis e testes de responsividade do desktop, ampliar cobertura de reprodutibilidade e compatibilidade. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
+Próximos passos: ciclo de vida supervisionado do llama-server (PR #22, validação física pendente), configuração multimotor, integração ao escalonador, investigação do atraso reproduzível da primeira solicitação CUDA, benchmarks comparáveis e testes de responsividade do desktop. As segundas solicitações do PR #21 mediram 88,89 CUDA e 133,71 Vulkan tokens/s de geração; saídas de comprimentos diferentes e poucas amostras, não um benchmark definitivo. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
 
 ## 2.3 Fases de desenvolvimento
 
@@ -501,7 +505,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 03 — Execução local de IA
 
-**Status:** Execução local inicial entregue e validada nos runtimes AMD/NVIDIA de referência; compatibilidade ampliada com CPU/runtimes pendente.
+**Status:** Execução pública Ollama validada; llama.cpp interno CUDA/Vulkan validado via socket Unix nativo; validação de ciclo de vida, configuração pública multimotor e compatibilidade ampliada com CPU/runtimes pendentes.
 
 **Objetivo:** Estabelecer o primeiro caminho suportado de inferência local e uma forma consistente de identificar backends de execução utilizáveis.
 
