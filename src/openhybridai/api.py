@@ -17,7 +17,7 @@ from .router import route_local, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
 from .resource_admission import ResourceAdmission
 from .policy import PolicyEngine
-from .runtime import OllamaClient, OllamaError, DispatchRefused
+from .runtime import OllamaClient, OllamaError, DispatchRefused, valid_keep_alive_seconds
 from .state import StateStore
 from .storage import StoragePaths
 from .storage_guard import StorageGuardError
@@ -207,7 +207,7 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
-            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority"}:
+            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
                 return
             provider = payload.get("provider", "local")
@@ -218,6 +218,13 @@ def make_server(port=8765):
             if not isinstance(model, str) or not isinstance(prompt, str):
                 self._send_json(400, {"error": "Fields 'model' and 'prompt' are required."})
                 return
+            generation_options = {}
+            if "keep_alive_seconds" in payload:
+                seconds = payload["keep_alive_seconds"]
+                if not valid_keep_alive_seconds(seconds):
+                    self._send_json(400, {"error": "keep_alive_seconds must be an integer from 1 to 300."})
+                    return
+                generation_options["keep_alive_seconds"] = seconds
             priority = payload.get("priority", "foreground")
             auto = payload.get("auto_route", False)
             try:
@@ -332,9 +339,9 @@ def make_server(port=8765):
 
                 try:
                     if manager.enabled:
-                        answer = runtime.generate(model, prompt, before_send=before_send)
+                        answer = runtime.generate(model, prompt, before_send=before_send, **generation_options)
                     else:
-                        answer = runtime.generate(model, prompt)
+                        answer = runtime.generate(model, prompt, **generation_options)
                 except DispatchRefused as exc:
                     store.record_event("inference_dispatch", "declined",
                                        details={"runtime": name, "priority": priority,
