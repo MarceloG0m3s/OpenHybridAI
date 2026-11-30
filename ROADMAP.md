@@ -59,11 +59,27 @@ The roadmap is a planning document. Priorities and phase contents may be revised
 
 A phase status applies only to the scope described in that phase. Initial hardware validation, for example, does not mean that a reusable diagnostic tool or broad compatibility matrix already exists.
 
+**Implementation checkpoint — 29 November 2026 (through PR #16):** The local-first foundation is operational on the Bazzite reference workstation. See [MVP scope](docs/MVP_SCOPE.md) for configuration and safety boundaries.
+
+| Delivered capability | Evidence / maturity |
+|---|---|
+| Read-only discovery, capability registry, persistent config/state and Storage Guard | Implemented; reference workstation checked |
+| Local-only Ollama adapter, independent AMD/NVIDIA runtimes, explicit model authorization | Local inference validated on both GPUs |
+| GPU/CPU/RAM/VRAM telemetry, opt-in routing and priority queues | Implemented; reference runtime and telemetry checks completed |
+| Desktop Guard and adaptive recovery | Experimental, opt-in; guard and recovery regression checks and reference tests |
+| Resource-aware concurrent admission and final dispatch safety | Experimental, opt-in; [PR #13 hardware report](https://github.com/MarceloG0m3s/OpenHybridAI/pull/13#issuecomment-7264887234), [PR #15](https://github.com/MarceloG0m3s/OpenHybridAI/pull/15) |
+| Resident Model Manager (read-only inventory) | [PR #16 hardware report](https://github.com/MarceloG0m3s/OpenHybridAI/pull/16#issuecomment-7265260727): empty, loaded and naturally expired states verified on both runtimes |
+| Explicit bounded model retention | Current implementation step: per-inference opt-in keep_alive_seconds 1–300; hardware validation pending |
+
+Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #16 passed 116 tests on Python 3.11–3.13; local tests reported OK.
+
+Next: validate bounded retention, assess safe resident-aware admission without weakening guard margins, establish matched sequential/parallel benchmarks and desktop responsiveness tests, expand reproducibility and compatibility coverage. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
+
 ## 1.3 Development phases
 
 ### Phase 00 — Workstation foundation and initial validation
 
-**Status:** Initial validation completed; repeatable tooling remains planned.
+**Status:** Initial hardware validation completed; read-only diagnostics implemented; broader reproducibility remains pending.
 
 **Objective:** Establish and record the reference development workstation and confirm the initial hardware environment is usable for project development.
 
@@ -83,7 +99,7 @@ A phase status applies only to the scope described in that phase. Initial hardwa
 
 ### Phase 01 — Project and repository foundation
 
-**Status:** In progress.
+**Status:** Core foundation delivered; ongoing documentation and review.
 
 **Objective:** Establish the development workflow, project documentation, and repository conventions needed for controlled implementation.
 
@@ -102,7 +118,7 @@ A phase status applies only to the scope described in that phase. Initial hardwa
 
 ### Phase 02 — Storage and container foundation
 
-**Status:** Partially completed.
+**Status:** Partially completed; configurable storage, guards, persistence and reference container deployment implemented; broader recovery/retention procedures pending.
 
 **Objective:** Establish reliable storage boundaries and an isolated environment for application services and supporting workloads.
 
@@ -131,7 +147,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 03 — Local AI execution
 
-**Status:** Planned.
+**Status:** Initial local execution delivered and validated on the reference AMD/NVIDIA runtimes; broader CPU/runtime compatibility pending.
 
 **Objective:** Establish the first supported local inference path and a consistent way to identify usable execution backends.
 
@@ -151,7 +167,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 04 — Intelligent resource management and desktop protection
 
-**Status:** Planned.
+**Status:** In progress — priority scheduling, resource telemetry, adaptive protection and experimental concurrent admission delivered; resident lifecycle, matched benchmarks and desktop validation remain.
 
 **Objective:** Protect interactive workstation use while managing AI workloads according to available resources and workload priority.
 
@@ -174,7 +190,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 05 — Hybrid execution and cloud policy
 
-**Status:** Planned.
+**Status:** Local-only denial and initial policy foundation implemented; cloud provider execution and full authorization/budget integration remain planned.
 
 **Objective:** Add optional cloud execution without weakening local-first behavior, user authorization, privacy, or spending controls.
 
@@ -397,11 +413,27 @@ O roadmap é um documento de planejamento. Prioridades e conteúdo das fases pod
 
 O status de uma fase se aplica somente ao escopo descrito nela. A validação inicial de hardware, por exemplo, não significa que já exista uma ferramenta de diagnóstico reutilizável ou uma matriz ampla de compatibilidade.
 
+**Marco de implementação — 29 de novembro de 2026 (até o PR #16):** A base local-first está operacional na estação de referência Bazzite. Consulte o [escopo do MVP](docs/MVP_SCOPE.md) para configuração e limites de segurança.
+
+| Capacidade entregue | Evidência / maturidade |
+|---|---|
+| Descoberta somente de leitura, registro de capacidades, configuração/estado persistentes e Storage Guard | Implementado; estação de referência verificada |
+| Adaptador Ollama local-only, runtimes AMD/NVIDIA independentes, autorização explícita de modelos | Inferência local validada nas duas GPUs |
+| Telemetria de GPU/CPU/RAM/VRAM, roteamento opcional e filas por prioridade | Implementado; verificações de runtimes e telemetria concluídas na referência |
+| Desktop Guard e recuperação adaptativa | Experimental, opcional; regressões de proteção/recuperação e testes de referência |
+| Admissão concorrente ciente de recursos e segurança final de despacho | Experimental, opcional; [relatório de hardware do PR #13](https://github.com/MarceloG0m3s/OpenHybridAI/pull/13#issuecomment-7264887234), [PR #15](https://github.com/MarceloG0m3s/OpenHybridAI/pull/15) |
+| Resident Model Manager (inventário somente de leitura) | [Relatório de hardware do PR #16](https://github.com/MarceloG0m3s/OpenHybridAI/pull/16#issuecomment-7265260727): estados vazio, carregado e expirado naturalmente verificados nos dois runtimes |
+| Permanência explícita e limitada de modelos | Etapa atual de implementação: keep_alive_seconds opcional por inferência de 1 a 300; validação no hardware pendente |
+
+Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #16 aprovou 116 testes em Python 3.11–3.13; testes locais reportados como OK.
+
+Próximos passos: validar permanência limitada, avaliar admissão ciente de residência sem reduzir margens de proteção, estabelecer benchmarks sequenciais/paralelos comparáveis e testes de responsividade do desktop, ampliar cobertura de reprodutibilidade e compatibilidade. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
+
 ## 2.3 Fases de desenvolvimento
 
 ### Fase 00 — Base da estação de trabalho e validação inicial
 
-**Status:** Validação inicial concluída; ferramentas reproduzíveis ainda planejadas.
+**Status:** Validação inicial do hardware concluída; diagnóstico somente de leitura implementado; reprodutibilidade ampliada pendente.
 
 **Objetivo:** Preparar e registrar a estação de trabalho de referência e confirmar que o ambiente inicial de hardware pode ser utilizado no desenvolvimento do projeto.
 
@@ -421,7 +453,7 @@ O status de uma fase se aplica somente ao escopo descrito nela. A validação in
 
 ### Fase 01 — Fundação do projeto e do repositório
 
-**Status:** Em andamento.
+**Status:** Fundação principal entregue; documentação e revisão contínuas.
 
 **Objetivo:** Estabelecer o fluxo de desenvolvimento, a documentação do projeto e as convenções do repositório necessárias para uma implementação controlada.
 
@@ -440,7 +472,7 @@ O status de uma fase se aplica somente ao escopo descrito nela. A validação in
 
 ### Fase 02 — Fundação de armazenamento e containers
 
-**Status:** Parcialmente concluída.
+**Status:** Parcialmente concluída; armazenamento configurável, proteções, persistência e implantação de referência em containers implementados; recuperação/retenção ampliadas pendentes.
 
 **Objetivo:** Estabelecer limites confiáveis de armazenamento e um ambiente isolado para serviços da aplicação e cargas de trabalho auxiliares.
 
@@ -469,7 +501,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 03 — Execução local de IA
 
-**Status:** Planejada.
+**Status:** Execução local inicial entregue e validada nos runtimes AMD/NVIDIA de referência; compatibilidade ampliada com CPU/runtimes pendente.
 
 **Objetivo:** Estabelecer o primeiro caminho suportado de inferência local e uma forma consistente de identificar backends de execução utilizáveis.
 
@@ -489,7 +521,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 04 — Gerenciamento inteligente de recursos e proteção do desktop
 
-**Status:** Planejada.
+**Status:** Em andamento — prioridades, telemetria, proteção adaptativa e admissão concorrente experimental entregues; ciclo de vida de modelos, benchmarks comparáveis e validação do desktop pendentes.
 
 **Objetivo:** Proteger o uso interativo da estação de trabalho enquanto as tarefas de IA são gerenciadas conforme os recursos disponíveis e suas prioridades.
 
@@ -512,7 +544,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 05 — Execução híbrida e políticas de nuvem
 
-**Status:** Planejada.
+**Status:** Bloqueio local-only e base inicial de políticas implementados; execução por provedores de nuvem e integração completa de autorização/orçamento permanecem planejadas.
 
 **Objetivo:** Adicionar execução opcional em nuvem sem enfraquecer a prioridade local, a autorização do usuário, a privacidade ou os controles de gastos.
 
