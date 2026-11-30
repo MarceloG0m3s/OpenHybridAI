@@ -280,7 +280,7 @@ class AdaptiveAPITests(unittest.TestCase):
         manager = self.server.resource_manager
         payload = {"model": "test:tag", "prompt": "private-test-text", "priority": "background"}
         with patch("openhybridai.api.collect_resources", side_effect=healthy), \
-             patch("openhybridai.api.OllamaClient") as client:
+             patch("openhybridai.api.create_runtime") as client:
             manager.sample_once()
             status, body = self.request("POST", "/v1/inference", payload)
             self.assertEqual(status, 503)
