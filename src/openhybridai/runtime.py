@@ -224,13 +224,19 @@ class OllamaClient:
 
 
 def create_runtime(*, engine: str = "ollama", base_url=None, timeout=300.0,
-                   allowed_models=()) -> LocalRuntimeAdapter:
+                   allowed_models=(), model_path=None) -> LocalRuntimeAdapter:
     """Select an implemented local adapter; reject unknown engines explicitly.
 
-    The engine selector is internal in this refactor. Existing Ollama config
-    and model authorization semantics remain unchanged. No plugin loading,
-    external endpoint discovery, or fallback is performed.
+    The public configuration still selects Ollama only. Experimental
+    llama.cpp construction requires an explicit endpoint and GGUF path.
+    No plugin loading, external endpoint discovery or fallback is performed.
     """
-    if engine != "ollama":
-        raise ValueError("Unsupported local runtime engine.")
-    return OllamaClient(base_url=base_url, timeout=timeout, allowed_models=allowed_models)
+    if engine == "ollama":
+        if model_path is not None:
+            raise ValueError("model_path is not supported by the Ollama adapter.")
+        return OllamaClient(base_url=base_url, timeout=timeout, allowed_models=allowed_models)
+    if engine == "llama.cpp":
+        from .llama_cpp import LlamaCppClient
+        return LlamaCppClient(base_url=base_url, timeout=timeout,
+                              allowed_models=allowed_models, model_path=model_path)
+    raise ValueError("Unsupported local runtime engine.")
