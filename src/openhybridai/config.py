@@ -7,7 +7,8 @@ import re
 from .storage import StoragePaths
 from .desktop_guard import normalize_guard
 from .resource_admission import normalize_concurrency
-from .runtime import OllamaClient, OllamaError
+from .runtime import create_runtime
+from .runtime_contract import RuntimeAdapterError
 
 DEFAULT_CONFIG = {
     "execution": {"mode": "local-only", "cloud_enabled": False},
@@ -45,7 +46,7 @@ def _normalize_ollama(config):
             raise ValueError("Default runtime requires a named runtime mapping.")
         if not isinstance(section["base_url"], str):
             raise ValueError("Ollama base_url must be a local endpoint string.")
-        client = OllamaClient(section["base_url"], allowed_models=section["allowed_models"])
+        client = create_runtime(base_url=section["base_url"], allowed_models=section["allowed_models"])
         config["runtimes"] = {"default": {
             "base_url": client.base_url, "allowed_models": list(section["allowed_models"])}}
         config["default_runtime"] = "default"
@@ -68,7 +69,7 @@ def _normalize_ollama(config):
                 or not isinstance(settings.get("base_url"), str)
                 or not isinstance(settings.get("allowed_models", []), list)):
             raise ValueError("Each runtime requires a local base_url and optional allowed_models list.")
-        client = OllamaClient(settings["base_url"], allowed_models=settings.get("allowed_models", []))
+        client = create_runtime(base_url=settings["base_url"], allowed_models=settings.get("allowed_models", []))
         endpoint = (client.host, client.port)
         if endpoint in endpoints:
             raise ValueError("Named runtimes must have distinct loopback endpoints.")
@@ -92,8 +93,8 @@ def probe_runtimes(config):
     results = {}
     for name, settings in config["runtimes"].items():
         try:
-            status = OllamaClient(**settings).status()
-        except (OllamaError, ValueError) as exc:
+            status = create_runtime(**settings).status()
+        except (RuntimeAdapterError, ValueError) as exc:
             status = {"state": "unavailable", "error": str(exc)}
         results[name] = {**status, "runtime": name, "base_url": settings["base_url"]}
     return results
