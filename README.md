@@ -97,7 +97,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | Storage and persistence | Separate application state from large AI assets | Implemented |
 | Observability | Report decisions, workload activity, and resource information | Implemented |
 
-Ollama is the current public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); an optional internal managed runtime catalog is now available in JSON, while public mixed-engine dispatch and scheduling remain planned. LiteLLM remains a candidate.
+Ollama remains the default public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); the managed catalog was validated in PR #23. Opt-in explicit sequential managed API inference is experimental and pending physical integration validation; automatic routing and CLI stay Ollama-only. LiteLLM remains a candidate.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
 
@@ -116,7 +116,7 @@ These are reference paths, not mandatory paths for every installation. The appli
 
 OpenHybridAI is in **early development**.
 
-The repository contains a working local-first command-line and loopback HTTP foundation, persistent state, independent Ollama runtimes, resource telemetry, priority scheduling, opt-in adaptive Desktop Guard and experimental two-runtime admission. The read-only Resident Model Manager has been validated through natural expiration on both reference GPUs. Bounded retention and resident-aware routing have been validated experimentally. The supervised internal llama-server lifecycle manager was validated on both reference GPUs ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)); the new managed catalog does not start containers or enable inference; see the [roadmap](ROADMAP.md) and [MVP scope](docs/MVP_SCOPE.md). It does not yet provide a stable application release, installer, or complete end-user setup procedure.
+The repository contains a working local-first command-line and loopback HTTP foundation, persistent state, independent Ollama runtimes, resource telemetry, priority scheduling, opt-in adaptive Desktop Guard and experimental two-runtime admission. The read-only Resident Model Manager has been validated through natural expiration on both reference GPUs. Bounded retention and resident-aware routing have been validated experimentally. The supervised internal llama-server lifecycle manager was validated on both reference GPUs ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)); the managed catalog alone never starts containers; explicit managed API execution requires a separate opt-in; see the [roadmap](ROADMAP.md) and [MVP scope](docs/MVP_SCOPE.md). It does not yet provide a stable application release, installer, or complete end-user setup procedure.
 
 The project will distinguish clearly between implemented, experimentally validated, planned, and unsupported capabilities.
 
@@ -247,7 +247,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
 | Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
 
-Ollama é o runtime público atual. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; um catálogo interno opcional de runtimes gerenciados já pode ser declarado em JSON, mas despacho público e escalonamento entre motores continuam planejados. LiteLLM permanece candidato.
+Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; o catálogo gerenciado foi validado no PR #23. Inferência gerenciada explícita e sequencial pela API é experimental, opcional e aguarda validação física integrada; roteamento automático e CLI continuam somente Ollama. LiteLLM permanece candidato.
 
 Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
 
@@ -266,7 +266,7 @@ Esses são caminhos de referência, não caminhos obrigatórios para toda instal
 
 O OpenHybridAI está em **estágio inicial de desenvolvimento**.
 
-O repositório contém uma base local-first funcional por CLI e HTTP loopback, estado persistente, runtimes Ollama independentes, telemetria de recursos, filas por prioridade, Desktop Guard adaptativo opcional e admissão experimental de dois runtimes. O Resident Model Manager somente de leitura foi validado até a expiração natural nas duas GPUs de referência. A permanência limitada e o roteamento ciente de residência foram validados experimentalmente. O gerenciador interno supervisionado do llama-server foi validado nas duas GPUs de referência ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)); o novo catálogo gerenciado não inicia contêineres nem habilita inferência; consulte o [roadmap](ROADMAP.md) e o [escopo do MVP](docs/MVP_SCOPE.md). Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
+O repositório contém uma base local-first funcional por CLI e HTTP loopback, estado persistente, runtimes Ollama independentes, telemetria de recursos, filas por prioridade, Desktop Guard adaptativo opcional e admissão experimental de dois runtimes. O Resident Model Manager somente de leitura foi validado até a expiração natural nas duas GPUs de referência. A permanência limitada e o roteamento ciente de residência foram validados experimentalmente. O gerenciador interno supervisionado do llama-server foi validado nas duas GPUs de referência ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)); o catálogo gerenciado sozinho não inicia contêineres; execução gerenciada explícita pela API exige opção separada; consulte o [roadmap](ROADMAP.md) e o [escopo do MVP](docs/MVP_SCOPE.md). Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
 
 O projeto distinguirá claramente funcionalidades implementadas, validadas experimentalmente, planejadas e não suportadas.
 
