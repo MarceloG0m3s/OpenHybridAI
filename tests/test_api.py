@@ -106,6 +106,58 @@ class LocalAPITests(unittest.TestCase):
                 conn.close()
 
 
+    def test_residency_default_and_named_runtime(self):
+        for path, name, port, allowed in (
+                ("/v1/residency", "nvidia", 11434, ["test:tag"]),
+                ("/v1/residency/amd", "amd", 11435, ["amd:tag"])):
+            with patch("openhybridai.api.OllamaClient") as client:
+                client.return_value.residency.return_value = {
+                    "state": "available", "reported_model_count": 0,
+                    "omitted_model_count": 0, "models": [], "total_reported_vram_bytes": 0}
+                conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+                try:
+                    conn.request("GET", path)
+                    with conn.getresponse() as response:
+                        self.assertEqual(response.status, 200)
+                        result = json.loads(response.read())
+                    self.assertEqual(result["runtime"], name)
+                    self.assertEqual(result["models"], [])
+                    client.assert_called_once_with(
+                        base_url=f"http://127.0.0.1:{port}", allowed_models=allowed)
+                    client.return_value.residency.assert_called_once_with()
+                    client.return_value.generate.assert_not_called()
+                finally:
+                    conn.close()
+
+    def test_residency_failure_is_unknown_not_empty(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.residency.side_effect = OllamaError("private backend failure")
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+            try:
+                conn.request("GET", "/v1/residency/amd")
+                with conn.getresponse() as response:
+                    self.assertEqual(response.status, 503)
+                    result = json.loads(response.read())
+                self.assertEqual(result["state"], "unavailable")
+                self.assertIsNone(result["models"])
+                self.assertIsNone(result["total_reported_vram_bytes"])
+                self.assertNotIn("private backend failure", json.dumps(result))
+                client.return_value.generate.assert_not_called()
+            finally:
+                conn.close()
+
+    def test_residency_unknown_runtime_no_backend(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+            try:
+                conn.request("GET", "/v1/residency/missing")
+                with conn.getresponse() as response:
+                    self.assertEqual(response.status, 404)
+                    response.read()
+                client.assert_not_called()
+            finally:
+                conn.close()
+
     def test_resources_endpoint(self):
         with patch("openhybridai.api.collect_resources", return_value={"gpus": []}) as collect:
             conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)

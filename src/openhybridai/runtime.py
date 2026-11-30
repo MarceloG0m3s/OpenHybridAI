@@ -5,10 +5,13 @@ import json
 import math
 import os
 import re
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 _MAX_RESPONSE = 2 * 1024 * 1024
 _MAX_PROMPT = 1024 * 1024
+_MAX_RESIDENT_MODELS = 128
+_MAX_BYTES = 2**63 - 1
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _VERSION = re.compile(r"[0-9][A-Za-z0-9.+-]{0,63}")
 
@@ -32,6 +35,22 @@ def local_model_name(name):
 
 def _remote(item):
     return bool(item.get("remote_host") or item.get("remote_model"))
+
+
+def _bounded_integer(value, maximum, minimum=0):
+    return value if type(value) is int and minimum <= value <= maximum else None
+
+
+def _expiry(value):
+    if not isinstance(value, str) or len(value) > 64:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            return None
+        return parsed.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError):
+        return None
 
 
 class OllamaClient:
@@ -116,6 +135,51 @@ class OllamaClient:
                 "authorized_models": sorted(set(models) & self.allowed_models),
                 "validation_key": self._key(version),
                 "validation_note": "Availability is not proof of inference or GPU execution."}
+
+    def residency(self):
+        """Read point-in-time runtime-reported model residency, never generate.
+
+        A resident tag is not proof of model identity, GPU placement or idle
+        state. Unknown entries prevent a complete aggregate.
+        """
+        models = self._request("/api/ps").get("models")
+        if not isinstance(models, list) or len(models) > _MAX_RESIDENT_MODELS:
+            raise OllamaError("Invalid or oversized resident model list.")
+        entries = []
+        seen = set()
+        omitted = 0
+        for item in models:
+            if not isinstance(item, dict) or _remote(item):
+                omitted += 1
+                continue
+            name = item.get("name")
+            if (not local_model_name(name) or name in seen
+                    or ("model" in item and item["model"] != name)):
+                omitted += 1
+                continue
+            seen.add(name)
+            size = _bounded_integer(item.get("size"), _MAX_BYTES)
+            vram = _bounded_integer(item.get("size_vram"), _MAX_BYTES)
+            if size is not None and vram is not None and vram > size:
+                vram = None
+            entries.append({
+                "name": name,
+                "authorized": name in self.allowed_models,
+                "size_bytes": size,
+                "vram_bytes": vram,
+                "expires_at": _expiry(item.get("expires_at")),
+                "context_length": _bounded_integer(item.get("context_length"), 2**31 - 1, 1),
+            })
+        total = None
+        if not omitted and all(e["vram_bytes"] is not None for e in entries):
+            total = _bounded_integer(sum(e["vram_bytes"] for e in entries), _MAX_BYTES)
+        partial = omitted or total is None or any(
+            any(e[key] is None for key in ("size_bytes", "vram_bytes", "expires_at", "context_length"))
+            for e in entries
+        )
+        return {"state": "partial" if partial else "available",
+                "reported_model_count": len(models), "omitted_model_count": omitted,
+                "models": entries, "total_reported_vram_bytes": total}
 
     def generate(self, model: str, prompt: str, *, before_send=None) -> str:
         self.validation_key = None
