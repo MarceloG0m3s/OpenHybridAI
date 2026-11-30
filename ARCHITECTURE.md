@@ -168,17 +168,17 @@ The components may initially run in a single application process. The boundaries
 
 | Component | Responsibility | Status |
 |---|---|---|
-| System Discovery | Detect operating system, hardware, drivers, and runtimes | Planned |
-| Capability Registry | Normalize detected and validated backend capabilities | Planned |
-| Hardware Adapters | Isolate vendor-specific discovery and interfaces | Under investigation |
-| Workload Classifier | Describe workload category, requirements, and priority | Planned |
-| Policy Engine | Enforce local/cloud permissions and spending rules | Planned |
-| Scheduler and Router | Select, defer, pause, resume, or reject workloads | Planned |
-| Local Runtime Adapters | Connect to local inference engines | Planned |
+| System Discovery | Detect operating system, hardware, drivers, and runtimes | Implemented |
+| Capability Registry | Normalize detected and validated backend capabilities | Implemented |
+| Hardware Adapters | Isolate vendor-specific discovery and interfaces | AMD/NVIDIA telemetry implemented |
+| Workload Classifier | Describe workload category, requirements, and priority | Initial contract; broader taxonomy planned |
+| Policy Engine | Enforce local/cloud permissions and spending rules | Local-only policy implemented |
+| Scheduler and Router | Select, defer, pause, resume, or reject workloads | Implemented; concurrency experimental |
+| Local Runtime Adapters | Connect to local inference engines | Ollama validated on reference hardware |
 | Cloud Adapter | Connect only to explicitly authorized providers | Under evaluation |
-| Desktop Guard | Protect interactive responsiveness | Planned |
-| Storage Manager | Persist configuration, state, and operational data | Planned |
-| Observability | Explain decisions and report execution information | Planned |
+| Desktop Guard | Protect interactive responsiveness | Experimental, opt-in |
+| Storage Manager | Persist configuration, state, and operational data | Implemented |
+| Observability | Explain decisions and report execution information | Implemented |
 
 ### System Discovery and Capability Registry
 
@@ -234,6 +234,10 @@ The Desktop Guard observes resource pressure and informs scheduling decisions. T
 ### Storage Manager and Observability
 
 The Storage Manager owns persistent configuration and state boundaries. Observability records decisions, workload status, backend selection, resource information, and errors while respecting privacy requirements.
+
+### Implemented local execution boundary
+
+Loopback API → local-only policy → explicit/default selection or automatic routing request → priority admission → automatic runtime resolution if requested → optional Desktop Guard and adaptive freshness → optional resource reservation → local Ollama adapter → final dispatch authorization immediately before generation transport. SQLite stores operational metadata, not prompt or response bodies. Independent configured runtimes have independent GPU mappings; two-runtime admission is opt-in and advisory, not hard memory allocation. Automatic routing remains exclusive. No retry, live preemption, continuous cutoff or cloud fallback is implemented. Read-only `/v1/residency/{name}` queries Ollama `/api/ps` without modifying residency. Optional `keep_alive_seconds` (1–300) is passed with a normal guarded generation request, not as a separate unload or preload operation. See [MVP scope](docs/MVP_SCOPE.md) and [roadmap](ROADMAP.md) for evidence and limitations.
 
 ## 1.5 Workload lifecycle
 
@@ -346,7 +350,7 @@ The intended response is graduated rather than all-or-nothing:
 
 The scheduler must not assume every runtime supports live throttling, pause, or resume. Each capability must be detected and validated. If a safe control is unavailable, the system should use a conservative alternative such as queueing or declining to start the workload.
 
-The initial implementation should prefer safe scheduling decisions over aggressive host-level resource controls. Thresholds and exact control mechanisms remain to be defined and tested.
+The implemented opt-in guard uses documented thresholds and conservative admission checks; hardware-specific thresholds, sustained desktop performance and any stronger controls still require validation.
 
 ## 1.9 Storage and persistence
 
@@ -462,7 +466,7 @@ Each stage must have defined acceptance criteria and reproducible tests. The seq
 
 The following decisions remain open and should be resolved when the relevant implementation stage is reached:
 
-- Which local inference runtime should be the first supported integration?
+- Ollama is the initial validated integration; which additional runtimes should be supported?
 - What is the initial workload-category taxonomy?
 - Which telemetry sources are reliable across supported Linux environments?
 - Which runtimes expose safe pause, resume, and resource-control capabilities?
@@ -470,7 +474,7 @@ The following decisions remain open and should be resolved when the relevant imp
 - Which configuration and secret-storage mechanisms should be used?
 - Which cloud providers, if any, should be supported first?
 - How should budget reservation and provider billing reconciliation work?
-- What are the MVP acceptance criteria and supported hardware matrix?
+- How should the documented MVP acceptance criteria and reference hardware validation be expanded into a supported hardware matrix?
 
 Do not introduce these decisions as settled until they are explicitly reviewed and approved.
 
@@ -595,17 +599,17 @@ Os componentes podem inicialmente executar em um único processo. As divisões s
 
 | Componente | Responsabilidade | Status |
 |---|---|---|
-| System Discovery | Identificar sistema operacional, hardware, drivers e runtimes | Planejado |
-| Capability Registry | Normalizar capacidades identificadas e validadas | Planejado |
-| Hardware Adapters | Isolar descoberta e interfaces específicas de fabricantes | Em investigação |
-| Workload Classifier | Descrever categoria, requisitos e prioridade da tarefa | Planejado |
-| Policy Engine | Aplicar permissões locais/nuvem e regras de gastos | Planejado |
-| Scheduler and Router | Selecionar, adiar, pausar, retomar ou rejeitar tarefas | Planejado |
-| Local Runtime Adapters | Conectar mecanismos locais de inferência | Planejado |
+| System Discovery | Identificar sistema operacional, hardware, drivers e runtimes | Implementado |
+| Capability Registry | Normalizar capacidades identificadas e validadas | Implementado |
+| Hardware Adapters | Isolar descoberta e interfaces específicas de fabricantes | Telemetria AMD/NVIDIA implementada |
+| Workload Classifier | Descrever categoria, requisitos e prioridade da tarefa | Contrato inicial; taxonomia ampliada planejada |
+| Policy Engine | Aplicar permissões locais/nuvem e regras de gastos | Política local-only implementada |
+| Scheduler and Router | Selecionar, adiar, pausar, retomar ou rejeitar tarefas | Implementado; concorrência experimental |
+| Local Runtime Adapters | Conectar mecanismos locais de inferência | Ollama validado no hardware de referência |
 | Cloud Adapter | Conectar somente provedores explicitamente autorizados | Em avaliação |
-| Desktop Guard | Proteger a fluidez do uso interativo | Planejado |
-| Storage Manager | Persistir configurações, estado e dados operacionais | Planejado |
-| Observability | Explicar decisões e apresentar informações de execução | Planejado |
+| Desktop Guard | Proteger a fluidez do uso interativo | Experimental, opcional |
+| Storage Manager | Persistir configurações, estado e dados operacionais | Implementado |
+| Observability | Explicar decisões e apresentar informações de execução | Implementado |
 
 ### System Discovery e Capability Registry
 
@@ -661,6 +665,10 @@ O Desktop Guard observa a pressão sobre os recursos e informa as decisões de e
 ### Storage Manager e Observability
 
 O Storage Manager administra os limites de persistência de configurações e estado. A observabilidade registra decisões, status das tarefas, seleção de backends, informações de recursos e erros, respeitando os requisitos de privacidade.
+
+### Fronteira de execução local implementada
+
+API loopback → política local-only → seleção explícita/padrão ou pedido de roteamento automático → admissão por prioridade → resolução automática do runtime se solicitada → Desktop Guard e atualização adaptativa opcionais → reserva de recursos opcional → adaptador Ollama local → autorização final imediatamente antes do transporte de geração. SQLite registra metadados operacionais, não prompts ou respostas. Runtimes configurados independentes têm mapeamentos de GPU independentes; admissão de dois runtimes é opcional e consultiva, não alocação rígida. Roteamento automático permanece exclusivo. Não há retry, preempção durante execução, corte contínuo ou fallback em nuvem. A consulta somente de leitura `/v1/residency/{name}` utiliza `/api/ps` do Ollama sem modificar a residência. O campo opcional `keep_alive_seconds` (1–300) acompanha uma geração normal protegida, não uma operação separada de descarregamento ou pré-carregamento. Consulte [escopo do MVP](docs/MVP_SCOPE.md) e [roadmap](ROADMAP.md) para evidências e limitações.
 
 ## 2.5 Ciclo de vida de uma tarefa
 
@@ -773,7 +781,7 @@ A resposta pretendida é gradual, não simplesmente ligar ou desligar tudo:
 
 O escalonador não deve presumir que todo runtime oferece redução dinâmica de intensidade, pausa ou retomada. Cada capacidade deve ser identificada e validada. Se um controle seguro não estiver disponível, o sistema deverá adotar uma alternativa conservadora, como enfileirar a tarefa ou não iniciar sua execução.
 
-A implementação inicial deve priorizar decisões seguras de escalonamento em vez de controles agressivos no sistema hospedeiro. Limites e mecanismos exatos ainda serão definidos e testados.
+A proteção opcional implementada usa limites documentados e verificações conservadoras de admissão; limites específicos de hardware, desempenho prolongado do desktop e controles mais fortes ainda exigem validação.
 
 ## 2.9 Armazenamento e persistência
 
@@ -889,7 +897,7 @@ Cada etapa deverá possuir critérios de aceitação e testes reproduzíveis. A 
 
 As decisões a seguir continuam em aberto e deverão ser resolvidas quando a etapa de implementação correspondente for alcançada:
 
-- Qual runtime de inferência local será a primeira integração suportada?
+- Ollama é a integração inicial validada; quais runtimes adicionais deverão ser suportados?
 - Qual será a taxonomia inicial de categorias de tarefas?
 - Quais fontes de telemetria são confiáveis nos ambientes Linux suportados?
 - Quais runtimes oferecem capacidades seguras de pausa, retomada e controle de recursos?
@@ -897,6 +905,6 @@ As decisões a seguir continuam em aberto e deverão ser resolvidas quando a eta
 - Quais mecanismos de configuração e armazenamento de segredos serão utilizados?
 - Quais provedores de nuvem, se houver, serão suportados primeiro?
 - Como funcionarão a reserva de orçamento e a conciliação de cobranças dos provedores?
-- Quais serão os critérios de aceitação do MVP e a matriz de hardware suportada?
+- Como ampliar os critérios documentados de aceitação do MVP e a validação de referência para uma matriz de hardware suportada?
 
 Essas decisões não devem ser tratadas como definitivas até serem revisadas e aprovadas explicitamente.

@@ -53,6 +53,11 @@ def _expiry(value):
         return None
 
 
+def valid_keep_alive_seconds(value):
+    """Bound an explicit per-inference retention request; no zero or indefinite value."""
+    return type(value) is int and 1 <= value <= 300
+
+
 class OllamaClient:
     def __init__(self, base_url=None, timeout=300.0, allowed_models=()):
         raw_url = base_url if base_url is not None else os.environ.get(
@@ -181,8 +186,10 @@ class OllamaClient:
                 "reported_model_count": len(models), "omitted_model_count": omitted,
                 "models": entries, "total_reported_vram_bytes": total}
 
-    def generate(self, model: str, prompt: str, *, before_send=None) -> str:
+    def generate(self, model: str, prompt: str, *, before_send=None, keep_alive_seconds=None) -> str:
         self.validation_key = None
+        if keep_alive_seconds is not None and not valid_keep_alive_seconds(keep_alive_seconds):
+            raise ValueError("keep_alive_seconds must be an integer from 1 to 300.")
         if not local_model_name(model):
             raise ValueError("An explicit local model name:tag is required.")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -200,6 +207,8 @@ class OllamaClient:
                 or details.get("format") != "gguf"):
             raise OllamaError("Model metadata does not identify a local GGUF model.")
         payload = {"model": model, "prompt": prompt, "stream": False}
+        if keep_alive_seconds is not None:
+            payload["keep_alive"] = keep_alive_seconds
         if before_send is None:
             result = self._request("/api/generate", payload)
         else:

@@ -86,16 +86,16 @@ The architecture separates system discovery, capability reporting, workload clas
 
 | Area | Intended responsibility | Status |
 |---|---|---|
-| System discovery | Identify hardware, drivers, memory, and runtime availability | Planned |
-| Capability registry | Describe detected, available, and validated backends | Planned |
-| Hardware adapters | Isolate vendor-specific device and runtime interfaces | Under investigation |
-| Local inference | Connect to local runtimes such as Ollama and llama.cpp | Planned |
-| Workload classification | Identify task category, requirements, and priority | Planned |
-| Workload scheduling | Select, defer, queue, pause, and resume eligible tasks | Planned |
-| Hybrid/cloud policy | Apply category permissions and explicit spending limits | Planned |
-| Desktop protection | Prioritize interactive use and manage background workloads | Planned |
-| Storage and persistence | Separate application state from large AI assets | Planned |
-| Observability | Report decisions, workload activity, and resource information | Planned |
+| System discovery | Identify hardware, drivers, memory, and runtime availability | Implemented |
+| Capability registry | Describe detected, available, and validated backends | Implemented |
+| Hardware adapters | Isolate vendor-specific device and runtime interfaces | AMD/NVIDIA telemetry implemented |
+| Local inference | Connect to local runtimes such as Ollama and llama.cpp | Ollama validated on reference workstation |
+| Workload classification | Identify task category, requirements, and priority | Initial priority/category contract |
+| Workload scheduling | Select, defer, queue, pause, and resume eligible tasks | Implemented; concurrency experimental |
+| Hybrid/cloud policy | Apply category permissions and explicit spending limits | Local-only denial implemented; cloud planned |
+| Desktop protection | Prioritize interactive use and manage background workloads | Experimental, opt-in |
+| Storage and persistence | Separate application state from large AI assets | Implemented |
+| Observability | Report decisions, workload activity, and resource information | Implemented |
 
 Potential integrations such as Ollama, llama.cpp, and LiteLLM are candidates for evaluation. Their inclusion here does not mean that an integration is already implemented or officially supported.
 
@@ -116,7 +116,7 @@ These are reference paths, not mandatory paths for every installation. The appli
 
 OpenHybridAI is in **early development**.
 
-The public repository is currently focused on establishing project foundations, documenting the architecture, and validating the development environment. It does not yet provide a stable application release, installer, or complete end-user setup procedure.
+The repository contains a working local-first command-line and loopback HTTP foundation, persistent state, independent Ollama runtimes, resource telemetry, priority scheduling, opt-in adaptive Desktop Guard and experimental two-runtime admission. The read-only Resident Model Manager has been validated through natural expiration on both reference GPUs. Bounded explicit retention is the current development step; see the [roadmap](ROADMAP.md) and [MVP scope](docs/MVP_SCOPE.md). It does not yet provide a stable application release, installer, or complete end-user setup procedure.
 
 The project will distinguish clearly between implemented, experimentally validated, planned, and unsupported capabilities.
 
@@ -143,15 +143,17 @@ The roadmap is incremental and subject to change.
 - [x] Perform initial AMD and NVIDIA workload validation on one Linux workstation.
 - [x] Establish initial agent development guidelines.
 - [x] Complete the initial bilingual architecture proposal.
-- [ ] Define MVP scope and acceptance criteria.
-- [ ] Build reproducible, read-only system and hardware diagnostic tools.
+- [x] Define MVP scope and acceptance criteria.
+- [x] Build reproducible, read-only system and hardware diagnostic tools.
 - [ ] Create repeatable CUDA and ROCm validation procedures.
-- [ ] Evaluate and integrate the first local inference runtime.
+- [x] Evaluate and integrate the first local inference runtime.
 - [ ] Define workload metadata and category classification.
 - [ ] Implement local-first policy and cloud authorization controls.
-- [ ] Implement initial local workload scheduling.
-- [ ] Develop desktop-first resource protection and background workload management.
-- [ ] Implement persistent configuration, state, and observability.
+- [x] Implement initial local workload scheduling.
+- [x] Implement initial opt-in Desktop Guard and adaptive recovery.
+- [x] Validate experimental dual-GPU admission and read-only model residency on the reference workstation.
+- [ ] Validate bounded retention, resident-aware admission and desktop responsiveness under sustained workloads.
+- [x] Implement persistent configuration, state, and observability.
 - [ ] Evaluate optional cloud integrations after authorization and budget controls are validated.
 - [ ] Expand the compatibility matrix across hardware and Linux environments.
 
@@ -168,7 +170,7 @@ git clone https://github.com/MarceloG0m3s/OpenHybridAI.git
 cd OpenHybridAI
 ```
 
-Review the project documentation and open issues before attempting to use or build components that are still under development.
+For an already configured development environment, follow [MVP scope](docs/MVP_SCOPE.md) for storage paths, authorized model settings and local API startup. Run the unit suite with `PYTHONPATH=src python3 -m unittest discover -s tests -v`. Cloud is disabled; parallel admission is opt-in. Review the project documentation and open issues before use.
 
 ## Contributing
 
@@ -234,16 +236,16 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 
 | Área | Responsabilidade pretendida | Status |
 |---|---|---|
-| Descoberta do sistema | Identificar hardware, drivers, memória e disponibilidade de runtimes | Planejado |
-| Registro de capacidades | Descrever backends identificados, disponíveis e validados | Planejado |
-| Adaptadores de hardware | Isolar interfaces específicas de dispositivos e runtimes | Em investigação |
-| Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Planejado |
-| Classificação de tarefas | Identificar categoria, requisitos e prioridade | Planejado |
-| Escalonamento de tarefas | Selecionar, adiar, enfileirar, pausar e retomar tarefas elegíveis | Planejado |
-| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Planejado |
-| Proteção do desktop | Priorizar o uso interativo e gerenciar tarefas em segundo plano | Planejado |
-| Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Planejado |
-| Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Planejado |
+| Descoberta do sistema | Identificar hardware, drivers, memória e disponibilidade de runtimes | Implementado |
+| Registro de capacidades | Descrever backends identificados, disponíveis e validados | Implementado |
+| Adaptadores de hardware | Isolar interfaces específicas de dispositivos e runtimes | Telemetria AMD/NVIDIA implementada |
+| Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Ollama validado na estação de referência |
+| Classificação de tarefas | Identificar categoria, requisitos e prioridade | Contrato inicial de prioridade/categoria |
+| Escalonamento de tarefas | Selecionar, adiar, enfileirar, pausar e retomar tarefas elegíveis | Implementado; concorrência experimental |
+| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Bloqueio local-only implementado; nuvem planejada |
+| Proteção do desktop | Priorizar o uso interativo e gerenciar tarefas em segundo plano | Experimental, opcional |
+| Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
+| Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
 
 Integrações potenciais como Ollama, llama.cpp e LiteLLM são candidatas à avaliação. Sua menção não significa que já estejam implementadas ou oficialmente suportadas.
 
@@ -264,7 +266,7 @@ Esses são caminhos de referência, não caminhos obrigatórios para toda instal
 
 O OpenHybridAI está em **estágio inicial de desenvolvimento**.
 
-O repositório público está atualmente focado em estabelecer as bases do projeto, documentar a arquitetura e validar o ambiente de desenvolvimento. Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
+O repositório contém uma base local-first funcional por CLI e HTTP loopback, estado persistente, runtimes Ollama independentes, telemetria de recursos, filas por prioridade, Desktop Guard adaptativo opcional e admissão experimental de dois runtimes. O Resident Model Manager somente de leitura foi validado até a expiração natural nas duas GPUs de referência. A permanência explícita limitada é a etapa atual; consulte o [roadmap](ROADMAP.md) e o [escopo do MVP](docs/MVP_SCOPE.md). Ainda não existe uma versão estável do aplicativo, instalador ou procedimento completo de instalação para usuários finais.
 
 O projeto distinguirá claramente funcionalidades implementadas, validadas experimentalmente, planejadas e não suportadas.
 
@@ -291,15 +293,17 @@ O roadmap será desenvolvido de forma incremental e poderá ser alterado.
 - [x] Realizar validação inicial de cargas AMD e NVIDIA em uma estação Linux.
 - [x] Estabelecer diretrizes iniciais para agentes de desenvolvimento.
 - [x] Completar a proposta inicial de arquitetura bilíngue.
-- [ ] Definir o escopo e os critérios de aceitação do MVP.
-- [ ] Desenvolver ferramentas reproduzíveis de diagnóstico somente de leitura do sistema e hardware.
+- [x] Definir o escopo e os critérios de aceitação do MVP.
+- [x] Desenvolver ferramentas reproduzíveis de diagnóstico somente de leitura do sistema e hardware.
 - [ ] Criar procedimentos repetíveis de validação CUDA e ROCm.
-- [ ] Avaliar e integrar o primeiro runtime de inferência local.
+- [x] Avaliar e integrar o primeiro runtime de inferência local.
 - [ ] Definir metadados e classificação de categorias de tarefas.
 - [ ] Implementar políticas local-first e controles de autorização de nuvem.
-- [ ] Implementar o escalonamento local inicial de tarefas.
-- [ ] Desenvolver proteção de recursos e gerenciamento de tarefas em segundo plano para preservar o desktop.
-- [ ] Implementar configuração persistente, estado e observabilidade.
+- [x] Implementar o escalonamento local inicial de tarefas.
+- [x] Implementar Desktop Guard inicial opcional e recuperação adaptativa.
+- [x] Validar admissão experimental de duas GPUs e inventário residente somente de leitura na estação de referência.
+- [ ] Validar permanência limitada, admissão ciente de residência e responsividade do desktop sob cargas prolongadas.
+- [x] Implementar configuração persistente, estado e observabilidade.
 - [ ] Avaliar integrações opcionais de nuvem após validar controles de autorização e orçamento.
 - [ ] Ampliar a matriz de compatibilidade entre hardwares e ambientes Linux.
 
@@ -316,7 +320,7 @@ git clone https://github.com/MarceloG0m3s/OpenHybridAI.git
 cd OpenHybridAI
 ```
 
-Consulte a documentação e as issues abertas antes de tentar utilizar ou compilar componentes que ainda estejam em desenvolvimento.
+Para um ambiente de desenvolvimento já configurado, siga o [escopo do MVP](docs/MVP_SCOPE.md) para caminhos de armazenamento, modelos autorizados e inicialização da API local. Execute a suíte com `PYTHONPATH=src python3 -m unittest discover -s tests -v`. Nuvem desativada; admissão paralela opcional. Consulte a documentação e as issues abertas antes do uso.
 
 ## Como contribuir
 
