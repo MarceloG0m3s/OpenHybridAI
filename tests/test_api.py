@@ -158,6 +158,22 @@ class LocalAPITests(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_explicit_keep_alive_forwarded(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            client.return_value.generate.return_value = "hello"
+            client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
+            self.assertEqual(self.request({"runtime": "amd", "model": "amd:tag",
+                                           "prompt": "hi", "keep_alive_seconds": 30}), 200)
+            client.return_value.generate.assert_called_once_with("amd:tag", "hi", keep_alive_seconds=30)
+
+    def test_invalid_keep_alive_rejected_before_backend(self):
+        with patch("openhybridai.api.OllamaClient") as client:
+            for value in (None, 0, -1, 301, True, False, 10.0, "10", [], {}):
+                with self.subTest(value=value):
+                    self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
+                                                   "keep_alive_seconds": value}), 400)
+            client.assert_not_called()
+
     def test_resources_endpoint(self):
         with patch("openhybridai.api.collect_resources", return_value={"gpus": []}) as collect:
             conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
