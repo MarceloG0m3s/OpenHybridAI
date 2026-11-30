@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .runtime import create_runtime, local_model_name
-from .runtime_contract import RuntimeAdapterError
+from .runtime_contract import DispatchRefused, RuntimeAdapterError
 
 _LABEL = "io.openhybridai.lifecycle"
 _MODEL_PATH = "/models/model.gguf"
@@ -82,6 +82,7 @@ class LlamaServerManager:
         self._token = None
         self._directory = None
         self._client = None
+        self._container_id = None
 
     @property
     def state(self):
@@ -118,7 +119,10 @@ class LlamaServerManager:
             cid = record["Id"]
             if not _HEX.fullmatch(cid) or record["Config"]["Labels"][_LABEL] != self._token:
                 raise ValueError()
-            return cid, record["State"]["Running"]
+            running = record["State"]["Running"]
+            if type(running) is not bool or (self._container_id is not None and cid != self._container_id):
+                raise ValueError()
+            return cid, running
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise LifecycleError("Container ownership could not be verified.") from exc
 
@@ -180,6 +184,7 @@ class LlamaServerManager:
         self._directory = None
         self._name = None
         self._token = None
+        self._container_id = None
         self._state = "stopped"
 
     def start(self, *, before_start):
@@ -219,6 +224,7 @@ class LlamaServerManager:
                 owned = self._owned_container()
                 if owned is None or owned[1] is not False:
                     raise LifecycleError("Expected a stopped owned container.")
+                self._container_id = owned[0]
                 self.paths.require_ready()
                 before_start()
                 self._podman("start", owned[0])
@@ -232,14 +238,18 @@ class LlamaServerManager:
                             raise LifecycleError("Managed server exited during startup.")
                         time.sleep(0.5)
                         continue
+                    if time.monotonic() >= deadline:
+                        raise LifecycleError("Managed server readiness timed out.")
                     if (report["version"] != self.spec.expected_build
                             or self._owned_container() != (owned[0], True)):
                         raise LifecycleError("Managed server identity mismatch.")
                     self._state = "ready"
                     return report
                 raise LifecycleError("Managed server readiness timed out.")
-            except BaseException:
+            except BaseException as exc:
                 self._cleanup()
+                if isinstance(exc, OSError):
+                    raise LifecycleError("Local lifecycle preflight failed.") from exc
                 raise
 
     def generate(self, prompt, *, before_send):
@@ -250,11 +260,25 @@ class LlamaServerManager:
             if not callable(before_send):
                 raise ValueError("Explicit generation authorization callback required.")
 
-            def authorize():
-                self.paths.require_ready()
-                before_send()
+            committed = False
 
-            return self._client.generate(self.spec.model_alias, prompt, before_send=authorize)
+            def authorize():
+                nonlocal committed
+                self.paths.require_ready()
+                if self._owned_container() != (self._container_id, True):
+                    raise DispatchRefused(["managed_server_unavailable"])
+                before_send()
+                committed = True
+
+            try:
+                if self._owned_container() != (self._container_id, True):
+                    self._state = "execution_uncertain"
+                    raise LifecycleError("Managed server is no longer available.")
+                return self._client.generate(self.spec.model_alias, prompt, before_send=authorize)
+            except BaseException:
+                if committed:
+                    self._state = "execution_uncertain"
+                raise
 
     def stop(self):
         """Remove only this manager's labeled container and private socket directory."""
