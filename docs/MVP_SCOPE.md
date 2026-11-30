@@ -161,7 +161,30 @@ Two supervised sequential cold/warm pairs per reference runtime (Qwen3 4B, 4096 
 
 ### Experimental second engine and supervised lifecycle
 
-The internal llama.cpp adapter was validated on RTX 2060 CUDA and RX 6800 Vulkan via native Unix sockets ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). The supervised internal lifecycle manager is not available through public JSON, CLI or API; see [architecture](../ARCHITECTURE.md). Explicit operator authorization and guard checks remain mandatory; lifecycle hardware validation is pending. No automatic model load, cloud fallback, mixed-engine concurrency or crash recovery is enabled.
+The internal llama.cpp adapter was validated on RTX 2060 CUDA and RX 6800 Vulkan via native Unix sockets ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). The supervised internal lifecycle manager is configurable through the separate managed catalog, but not dispatchable via public CLI or API; see [architecture](../ARCHITECTURE.md). Explicit operator authorization and guard checks remain mandatory; supervised lifecycle was validated on both reference GPUs ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)). No automatic model load, cloud fallback, mixed-engine concurrency or crash recovery is enabled.
+
+#### Managed runtime catalog (experimental)
+
+Add the optional top-level section alongside the existing `ollama` settings. The example is illustrative: replace image ID, absolute model path inside configured assets, digest, build and PCI with operator-approved values. CUDA uses `backend: "cuda"` and an explicit `GPU-...` UUID as `device`, with a separately declared PCI address; the correspondence is not validated by the loader. All fields except startup_timeout are required. Unknown fields, duplicate managed PCI/device, conflicting names, cloud aliases, outside-assets paths and unpinned image IDs are rejected. One managed definition per GPU; sharing PCI with an Ollama alternative is allowed but does not authorize concurrent use. Existing default, routing, guard and concurrency settings apply only to Ollama. Empty/omitted catalog means no managed runtimes. Configuration loading and manager construction perform no container operations, model hashing or device probing. No public dispatch or automatic startup. The runtime directory is supplied by a supervised caller when constructing a manager. Real startup and generation require separate authorization.
+
+```json
+{
+  "managed_runtimes": {
+    "llama-amd": {
+      "engine": "llama.cpp",
+      "image_id": "<64 lowercase hex characters / 64 caracteres hex minúsculos>",
+      "model_file": "/absolute/assets/model.gguf",
+      "model_sha256": "<64 lowercase hex characters / 64 caracteres hex minúsculos>",
+      "model_alias": "qwen:4b",
+      "backend": "vulkan",
+      "device": "0000:2d:00.0",
+      "gpu_pci_address": "0000:2d:00.0",
+      "expected_build": "b12843-918fe468d",
+      "startup_timeout": 240
+    }
+  }
+}
+```
 
 ## 5. Acceptance criteria
 
@@ -340,7 +363,30 @@ Dois pares cold/warm sequenciais supervisionados por runtime de referência (Qwe
 
 ### Segundo motor experimental e ciclo de vida supervisionado
 
-O adaptador interno llama.cpp foi validado na RTX 2060 CUDA e RX 6800 Vulkan via socket Unix nativo ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). O gerenciador interno supervisionado não está disponível por JSON, CLI ou API pública; consulte a [arquitetura](../ARCHITECTURE.md). Autorização explícita do operador e verificações do guard continuam obrigatórias; validação física do ciclo de vida pendente. Sem carregamento automático de modelos, fallback em nuvem, concorrência multimotor ou recuperação após crash.
+O adaptador interno llama.cpp foi validado na RTX 2060 CUDA e RX 6800 Vulkan via socket Unix nativo ([PR #21](https://github.com/MarceloG0m3s/OpenHybridAI/pull/21#issuecomment-7268235786)). O gerenciador interno supervisionado é configurável pelo catálogo gerenciado separado, mas não despachável por CLI ou API pública; consulte a [arquitetura](../ARCHITECTURE.md). Autorização explícita do operador e verificações do guard continuam obrigatórias; ciclo de vida supervisionado validado nas duas GPUs de referência ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)). Sem carregamento automático de modelos, fallback em nuvem, concorrência multimotor ou recuperação após crash.
+
+#### Catálogo de runtimes gerenciados (experimental)
+
+Acrescente a seção opcional de nível raiz junto das configurações `ollama` existentes. O exemplo é ilustrativo: substitua ID da imagem, caminho absoluto dentro dos ativos configurados, hash, build e PCI por valores aprovados pelo operador. CUDA usa `backend: "cuda"` e UUID explícito `GPU-...` como `device`, com endereço PCI declarado separadamente; o carregador não valida a correspondência. Todos os campos exceto startup_timeout são obrigatórios. Campos desconhecidos, PCI/dispositivo duplicado no catálogo, nomes conflitantes, aliases cloud, caminhos fora dos ativos e IDs de imagem não fixos são recusados. Uma definição gerenciada por GPU; compartilhar PCI com alternativa Ollama é permitido, mas não autoriza uso simultâneo. Padrão, roteamento, guard e concorrência existentes se aplicam somente ao Ollama. Catálogo vazio/omitido significa nenhum runtime gerenciado. Carregamento da configuração e construção do gerenciador não operam contêineres, calculam hash de modelos ou consultam dispositivos. Sem despacho público ou início automático. O diretório de runtime é fornecido pelo chamador supervisionado na construção. Início e geração reais exigem autorização separada.
+
+```json
+{
+  "managed_runtimes": {
+    "llama-amd": {
+      "engine": "llama.cpp",
+      "image_id": "<64 lowercase hex characters / 64 caracteres hex minúsculos>",
+      "model_file": "/absolute/assets/model.gguf",
+      "model_sha256": "<64 lowercase hex characters / 64 caracteres hex minúsculos>",
+      "model_alias": "qwen:4b",
+      "backend": "vulkan",
+      "device": "0000:2d:00.0",
+      "gpu_pci_address": "0000:2d:00.0",
+      "expected_build": "b12843-918fe468d",
+      "startup_timeout": 240
+    }
+  }
+}
+```
 
 ## 5. Critérios de aceitação
 

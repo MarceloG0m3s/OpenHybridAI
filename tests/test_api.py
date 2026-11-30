@@ -23,7 +23,14 @@ class LocalAPITests(unittest.TestCase):
         (paths.config_dir / "config.json").write_text(json.dumps({"ollama": {
             "default_runtime": "nvidia", "runtimes": {
                 "nvidia": {"base_url": "127.0.0.1:11434", "allowed_models": ["test:tag"]},
-                "amd": {"base_url": "127.0.0.1:11435", "allowed_models": ["amd:tag"]}}}}))
+                "amd": {"base_url": "127.0.0.1:11435", "allowed_models": ["amd:tag"]}}},
+            "managed_runtimes": {"llama-amd": {
+                "engine": "llama.cpp", "image_id": "a" * 64,
+                "model_file": str(paths.assets_dir / "model.gguf"),
+                "model_sha256": "b" * 64, "model_alias": "test:tag",
+                "backend": "vulkan", "device": "0000:2d:00.0",
+                "gpu_pci_address": "0000:2d:00.0", "expected_build": "b12843-918fe468d"
+            }}}))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -44,6 +51,14 @@ class LocalAPITests(unittest.TestCase):
                 return response.status
         finally:
             conn.close()
+
+    def test_managed_catalog_cannot_dispatch_via_public_api(self):
+        with patch("openhybridai.api.create_runtime") as client, \
+                patch("openhybridai.lifecycle.LlamaServerManager.start") as start:
+            self.assertEqual(self.request({"runtime": "llama-amd",
+                                           "model": "test:tag", "prompt": "hi"}), 400)
+            client.assert_not_called()
+            start.assert_not_called()
 
     def test_remote_provider_rejected_before_runtime(self):
         with patch("openhybridai.api.create_runtime") as client:
