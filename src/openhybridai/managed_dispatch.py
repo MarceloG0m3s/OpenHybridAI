@@ -121,6 +121,9 @@ class ManagedDispatch:
             if (not _valid(vram, 1) or not _valid(used, 0, vram)
                     or vram - used < (settings["min_free_vram_mib"] + budget["vram_mib"]) * _MIB):
                 reasons.append("managed_startup_vram_low_or_unknown")
+            if (not _valid(gpu.get("utilization_percent"), 0, 100)
+                    or gpu["utilization_percent"] > 20):
+                reasons.append("managed_startup_gpu_busy_or_unknown")
         self.store.record_event("managed_guard", "deferred" if reasons else "allowed",
                                 details={"runtime": name, "priority": priority,
                                          "phase": phase, "reasons": reasons, **audit})
