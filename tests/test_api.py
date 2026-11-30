@@ -224,3 +224,13 @@ class LocalAPITests(unittest.TestCase):
             self.assertEqual((status["active"], status["pending"]), (0, 0))
         finally:
             conn.close()
+
+    def test_resident_preference_requires_boolean_auto_and_adaptive_guard(self):
+        with patch("openhybridai.api.route_resident") as route, \
+             patch("openhybridai.api.OllamaClient") as client:
+            for fields in ({"prefer_resident": 1}, {"prefer_resident": True},
+                           {"auto_route": True, "prefer_resident": True},
+                           {"auto_route": True, "prefer_resident": None}):
+                self.assertEqual(self.request({"model": "test:tag", "prompt": "hi", **fields}), 400)
+            route.assert_not_called()
+            client.assert_not_called()

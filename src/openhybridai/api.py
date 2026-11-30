@@ -13,7 +13,7 @@ from .discovery import discover_system
 from .desktop_guard import evaluate_guard
 from .adaptive import AdaptiveResourceManager
 from .resources import collect_resources
-from .router import route_local, RoutingError
+from .router import route_local, route_resident, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
 from .resource_admission import ResourceAdmission
 from .policy import PolicyEngine
@@ -207,7 +207,7 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
-            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds"}:
+            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds", "prefer_resident"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
                 return
             provider = payload.get("provider", "local")
@@ -227,7 +227,12 @@ def make_server(port=8765):
                 generation_options["keep_alive_seconds"] = seconds
             priority = payload.get("priority", "foreground")
             auto = payload.get("auto_route", False)
+            prefer_resident = payload.get("prefer_resident", False)
             try:
+                if type(prefer_resident) is not bool:
+                    raise ValueError("prefer_resident must be a boolean.")
+                if prefer_resident and (auto is not True or not manager.enabled):
+                    raise ValueError("Resident preference requires automatic routing and adaptive Desktop Guard.")
                 if not valid_priority(priority) or not isinstance(auto, bool):
                     raise ValueError("Invalid priority or auto_route.")
                 if "runtime" in payload and not isinstance(payload["runtime"], str):
@@ -255,7 +260,11 @@ def make_server(port=8765):
                 paths.require_ready()
                 if auto:
                     try:
-                        name = route_local(config, model, store.validated_backends())
+                        validated = store.validated_backends()
+                        if prefer_resident:
+                            name = route_resident(config, model, validated, priority)
+                        else:
+                            name = route_local(config, model, validated)
                     except (RoutingError, ValueError) as exc:
                         self._send_json(503, {"error": str(exc)})
                         return

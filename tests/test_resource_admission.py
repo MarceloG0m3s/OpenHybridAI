@@ -429,3 +429,35 @@ class ResourceAPITests(unittest.TestCase):
         with patch("openhybridai.api.OllamaClient", return_value=client):
             self.assertEqual(self.infer("nvidia")[0], 503)
             client.generate.assert_not_called()
+
+    def test_resident_preference_still_reserves_full_budget_and_releases(self):
+        client = self.client("nvidia", lambda *args: "ok")
+        with patch("openhybridai.api.route_resident", return_value="nvidia") as route, \
+             patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.OllamaClient", return_value=client):
+            status, _ = self.request("POST", "/v1/inference", {
+                "auto_route": True, "prefer_resident": True, "model": "test:tag",
+                "prompt": "private-test-text"})
+            self.assertEqual(status, 200)
+            route.assert_called_once()
+            self.assertEqual(route.call_args.args[3], "foreground")
+        _, state = self.request("GET", "/v1/scheduler")
+        self.assertEqual(state["reservations"], [])
+        self.assertEqual(state["active"], 0)
+
+    def test_resident_ranking_never_bypasses_final_reservation(self):
+        client = self.client("nvidia", lambda *args: "never")
+        low = snapshot()
+        low["gpus"][0]["vram_used_bytes"] = 7000 * MIB
+        with patch("openhybridai.api.route_resident", return_value="nvidia"), \
+             patch("openhybridai.api.collect_resources", return_value=low), \
+             patch("openhybridai.api.OllamaClient", return_value=client):
+            status, body = self.request("POST", "/v1/inference", {
+                "auto_route": True, "prefer_resident": True, "model": "test:tag",
+                "prompt": "private-test-text"})
+            self.assertEqual(status, 503)
+            self.assertIn("reservation_vram_low", body["reasons"])
+            client.generate.assert_not_called()
+        _, state = self.request("GET", "/v1/scheduler")
+        self.assertEqual(state["reservations"], [])
+        self.assertEqual(state["active"], 0)
