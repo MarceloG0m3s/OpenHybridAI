@@ -20,7 +20,7 @@ _LABEL = "io.openhybridai.lifecycle"
 _MODEL_PATH = "/models/model.gguf"
 _HEX = re.compile(r"[0-9a-f]{64}")
 _UUID = re.compile(r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
-_PCI = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]")
+_PCI = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}[.][0-7]")
 
 
 class LifecycleError(RuntimeAdapterError):
