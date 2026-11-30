@@ -1,3 +1,5 @@
+import contextlib
+import io
 import http.client
 import json
 import socket
@@ -7,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
 from openhybridai.api import make_server
+from openhybridai.cli import main
 from openhybridai.config import load_config
 from openhybridai.managed_dispatch import ManagedDispatch, verify_device, guard_configuration
 from openhybridai.runtime_contract import DispatchRefused, RuntimeAdapterError
@@ -300,3 +303,23 @@ class ManagedDispatchTests(unittest.TestCase):
                     second.join(7)
             self.assertEqual(results, {"llama-amd": 200, "amd": 200})
             self.assertTrue(ollama_started.is_set())
+
+    def test_cli_direct_generation_refused_in_managed_mode(self):
+        with patch("openhybridai.cli.StoragePaths.from_environment", return_value=self.paths), \
+                patch("openhybridai.cli.create_runtime") as client, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(main(["ollama", "run", "--model", "qwen:4b", "--prompt", "test"]), 1)
+            self.assertIn("sequential API", stderr.getvalue())
+            client.assert_not_called()
+
+    def test_ollama_post_dispatch_failure_latches_managed_mode(self):
+        self.start_api()
+        with patch("openhybridai.api.create_runtime") as ollama:
+            def fail(model, prompt, *, before_send):
+                before_send()
+                raise RuntimeAdapterError("uncertain")
+            ollama.return_value.generate.side_effect = fail
+            self.assertEqual(self.request(runtime="amd", model="qwen:4b", prompt="test")[0], 503)
+        self.assertTrue(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
+        self.assertEqual(self.request(runtime="llama-amd", model="qwen:4b", prompt="test")[0], 503)
+        self.factory.assert_not_called()
