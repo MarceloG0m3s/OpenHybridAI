@@ -166,6 +166,28 @@ class OllamaClientTests(unittest.TestCase):
         self.assertIsNone(report["models"][0]["vram_bytes"])
         self.assertIsNone(report["total_reported_vram_bytes"])
 
+    def test_keep_alive_is_optional_and_bounded(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        responses = [{"version": "0.40.19"}, {"models": [{"name": MODEL}]},
+                     {"details": {"format": "gguf"}},
+                     {"done": True, "model": MODEL, "response": "ok"}]
+        for seconds in (None, 1, 300):
+            with patch.object(client, "_request", side_effect=responses) as request:
+                self.assertEqual(client.generate(MODEL, "hi", keep_alive_seconds=seconds), "ok")
+                generation = request.call_args.args[1]
+                expected = {"model": MODEL, "prompt": "hi", "stream": False}
+                if seconds is not None:
+                    expected["keep_alive"] = seconds
+                self.assertEqual(generation, expected)
+
+    def test_invalid_keep_alive_never_calls_backend(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        with patch.object(client, "_request") as request:
+            for value in (0, -1, 301, True, False, 10.0, "10", [], {}):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    client.generate(MODEL, "hi", keep_alive_seconds=value)
+            request.assert_not_called()
+
     def test_oversized_response(self):
         client = OllamaClient()
         with patch("openhybridai.runtime.http.client.HTTPConnection") as connection:
