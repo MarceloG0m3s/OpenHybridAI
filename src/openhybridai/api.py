@@ -17,7 +17,8 @@ from .router import route_local, route_resident, RoutingError
 from .scheduler import InferenceAdmission, valid_priority
 from .resource_admission import ResourceAdmission
 from .policy import PolicyEngine
-from .runtime import OllamaClient, OllamaError, DispatchRefused, valid_keep_alive_seconds
+from .runtime import create_runtime, valid_keep_alive_seconds
+from .runtime_contract import DispatchRefused, RuntimeAdapterError
 from .state import StateStore
 from .storage import StoragePaths
 from .storage_guard import StorageGuardError
@@ -73,7 +74,7 @@ def make_server(port=8765):
 
     def client(name=None):
         _, settings = select_runtime(config, name)
-        return OllamaClient(**settings)
+        return create_runtime(**settings)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "OpenHybridAI/" + __version__
@@ -139,7 +140,7 @@ def make_server(port=8765):
                 try:
                     self._send_json(200, {**client(selected).status(), "runtime": selected,
                                           "base_url": settings["base_url"]})
-                except (OllamaError, ValueError) as exc:
+                except (RuntimeAdapterError, ValueError) as exc:
                     self._send_json(503, {"state": "unavailable", "runtime": selected, "error": str(exc)})
             elif route == "/v1/residency" or route.startswith("/v1/residency/"):
                 name = None if route == "/v1/residency" else route.removeprefix("/v1/residency/")
@@ -150,7 +151,7 @@ def make_server(port=8765):
                     return
                 try:
                     result = client(selected).residency()
-                except (OllamaError, ValueError):
+                except (RuntimeAdapterError, ValueError):
                     self._send_json(503, {"runtime": selected, "state": "unavailable",
                                           "models": None, "reported_model_count": None,
                                           "omitted_model_count": None,
@@ -283,7 +284,7 @@ def make_server(port=8765):
                                 or status.get("validation_key") not in store.validated_backends()):
                             self._send_json(503, {"error": "Concurrent admission requires a validated available runtime."})
                             return
-                    except (OllamaError, ValueError):
+                    except (RuntimeAdapterError, ValueError):
                         self._send_json(503, {"error": "Concurrent runtime validation failed."})
                         return
                 observed_at = epoch = None
@@ -357,7 +358,7 @@ def make_server(port=8765):
                                                 "reasons": exc.reasons})
                     self._send_json(503, {"error": str(exc), "reasons": exc.reasons})
                     return
-                except (OllamaError, ValueError) as exc:
+                except (RuntimeAdapterError, ValueError) as exc:
                     if parallel and dispatch_committed:
                         # A failure after authorization does not prove generation stopped.
                         admission.mark_uncertain()
