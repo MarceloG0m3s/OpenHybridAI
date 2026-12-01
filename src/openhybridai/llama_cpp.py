@@ -16,6 +16,7 @@ import stat
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
+from .inference_metrics import llama_metrics
 from .runtime import local_model_name
 from .runtime_contract import RuntimeAdapterError, RuntimeCapabilities
 
@@ -113,6 +114,7 @@ class LlamaCppClient:
         self.allowed_models = frozenset(allowed_models)
         self.model_path = model_path
         self.validation_key = None
+        self.last_metrics = None
 
     def _request(self, path, payload=None, *, before_send=None):
         body = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -179,6 +181,7 @@ class LlamaCppClient:
 
     def generate(self, model, prompt, *, before_send=None, keep_alive_seconds=None):
         self.validation_key = None
+        self.last_metrics = None
         if keep_alive_seconds is not None:
             raise ValueError("Explicit keep-alive is not supported by llama.cpp.")
         if not callable(before_send):
@@ -209,5 +212,6 @@ class LlamaCppClient:
                 or message.get("tool_calls") or message.get("function_call")
                 or not isinstance(message.get("content"), str) or not message["content"].strip()):
             raise RuntimeAdapterError("llama-server did not return a completed local text response.")
+        self.last_metrics = llama_metrics(result)
         self.validation_key = status["validation_key"]
         return message["content"]
