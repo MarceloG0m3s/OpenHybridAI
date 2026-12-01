@@ -59,7 +59,7 @@ The roadmap is a planning document. Priorities and phase contents may be revised
 
 A phase status applies only to the scope described in that phase. Initial hardware validation, for example, does not mean that a reusable diagnostic tool or broad compatibility matrix already exists.
 
-**Implementation checkpoint — 30 November 2026 (through PR #24):** The local-first foundation is operational on the Bazzite reference workstation. See [MVP scope](docs/MVP_SCOPE.md) for configuration and safety boundaries.
+**Implementation checkpoint — 30 November 2026 (through PR #25):** The local-first foundation is operational on the Bazzite reference workstation. See [MVP scope](docs/MVP_SCOPE.md) for configuration and safety boundaries.
 
 | Delivered capability | Evidence / maturity |
 |---|---|
@@ -75,11 +75,11 @@ A phase status applies only to the scope described in that phase. Initial hardwa
 | Supervised llama-server lifecycle | [PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384): sequential CUDA/Vulkan startup refusal, authorized start and generation, network isolation, stop, cleanup and post-stop refusal verified; no crash recovery |
 | Managed catalog | [PR #23](https://github.com/MarceloG0m3s/OpenHybridAI/pull/23#issuecomment-7294263315): 178 tests and temporary configuration of four definitions, API refusal with feature disabled, original config and containers unchanged |
 | Explicit managed API | [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579): 194 tests, sequential CUDA 97.676 s and Vulkan 11.335 s end-to-end with real guard, scheduler and cleanup |
-| CUDA cache investigation | [Experiment](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7297345734): standalone lifecycle baseline 100.031 s, cold cache 97.659 s, reused cache 9.481 s; integrated cache implementation under validation |
+| CUDA cache investigation | [Experiment](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7297345734): standalone lifecycle baseline 100.031 s, cold cache 97.659 s, reused cache 9.481 s; integrated implementation validated in [PR #25](https://github.com/MarceloG0m3s/OpenHybridAI/pull/25#issuecomment-7298859210): cold 96.278 s, warm 11.497 s |
 
-Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #24 passed 194 tests on Python 3.11–3.13; local tests reported OK.
+Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #24 passed 210 tests on Python 3.11–3.13; local tests reported OK.
 
-Next: validate the opt-in persistent CUDA cache in the integrated API (PR #25), run matched benchmarks and desktop responsiveness tests. The PR #21 second requests measured 88.89 CUDA and 133.71 Vulkan decode tokens/s; different output lengths and few samples, not a definitive benchmark. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
+Next: validate the matched four-runtime benchmark runner (PR #26), then separately test desktop responsiveness and experimental heterogeneous admission. The PR #21 second requests measured 88.89 CUDA and 133.71 Vulkan decode tokens/s; different output lengths and few samples, not a definitive benchmark. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
 
 ## 1.3 Development phases
 
@@ -153,7 +153,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 03 — Local AI execution
 
-**Status:** Ollama public execution validated; internal llama.cpp CUDA/Vulkan validated via native Unix sockets; supervised lifecycle validated; managed catalog validated, explicit sequential API integration validated on both reference GPUs; persistent CUDA cache under validation; mixed-engine automatic routing/concurrency and broader CPU/runtime compatibility pending.
+**Status:** Ollama public execution validated; internal llama.cpp CUDA/Vulkan validated via native Unix sockets; supervised lifecycle validated; managed catalog validated, explicit sequential API integration validated on both reference GPUs; persistent CUDA cache validated on reference RTX 2060; matched benchmark runner under validation; mixed-engine automatic routing/concurrency and broader CPU/runtime compatibility pending.
 
 **Objective:** Establish the first supported local inference path and a consistent way to identify usable execution backends.
 
@@ -419,7 +419,7 @@ O roadmap é um documento de planejamento. Prioridades e conteúdo das fases pod
 
 O status de uma fase se aplica somente ao escopo descrito nela. A validação inicial de hardware, por exemplo, não significa que já exista uma ferramenta de diagnóstico reutilizável ou uma matriz ampla de compatibilidade.
 
-**Marco de implementação — 30 de novembro de 2026 (até o PR #24):** A base local-first está operacional na estação de referência Bazzite. Consulte o [escopo do MVP](docs/MVP_SCOPE.md) para configuração e limites de segurança.
+**Marco de implementação — 30 de novembro de 2026 (até o PR #25):** A base local-first está operacional na estação de referência Bazzite. Consulte o [escopo do MVP](docs/MVP_SCOPE.md) para configuração e limites de segurança.
 
 | Capacidade entregue | Evidência / maturidade |
 |---|---|
@@ -435,11 +435,11 @@ O status de uma fase se aplica somente ao escopo descrito nela. A validação in
 | Ciclo de vida supervisionado do llama-server | [PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384): recusa de início, início e geração autorizados, isolamento de rede, encerramento, limpeza e recusa pós-encerramento validados sequencialmente em CUDA/Vulkan; sem recuperação após crash |
 | Catálogo gerenciado | [PR #23](https://github.com/MarceloG0m3s/OpenHybridAI/pull/23#issuecomment-7294263315): 178 testes e configuração temporária de quatro definições, recusa pela API com recurso desativado, configuração e contêineres originais intactos |
 | API gerenciada explícita | [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579): 194 testes, CUDA sequencial 97,676 s e Vulkan 11,335 s de ponta a ponta com guard, escalonador e limpeza reais |
-| Investigação do cache CUDA | [Experimento](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7297345734): ciclo de vida isolado referência 100,031 s, cache frio 97,659 s, reutilizado 9,481 s; implementação integrada em validação |
+| Investigação do cache CUDA | [Experimento](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7297345734): ciclo de vida isolado referência 100,031 s, cache frio 97,659 s, reutilizado 9,481 s; implementação integrada validada no [PR #25](https://github.com/MarceloG0m3s/OpenHybridAI/pull/25#issuecomment-7298859210): frio 96,278 s, aquecido 11,497 s |
 
-Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #24 aprovou 194 testes em Python 3.11–3.13; testes locais reportados como OK.
+Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #24 aprovou 210 testes em Python 3.11–3.13; testes locais reportados como OK.
 
-Próximos passos: validar o cache CUDA persistente opcional na API integrada (PR #25), realizar benchmarks comparáveis e testes de responsividade do desktop. As segundas solicitações do PR #21 mediram 88,89 CUDA e 133,71 Vulkan tokens/s de geração; saídas de comprimentos diferentes e poucas amostras, não um benchmark definitivo. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
+Próximos passos: validar o executor de benchmark comparável de quatro runtimes (PR #26), depois testar separadamente responsividade do desktop e admissão heterogênea experimental. As segundas solicitações do PR #21 mediram 88,89 CUDA e 133,71 Vulkan tokens/s de geração; saídas de comprimentos diferentes e poucas amostras, não um benchmark definitivo. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
 
 ## 2.3 Fases de desenvolvimento
 
@@ -513,7 +513,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 03 — Execução local de IA
 
-**Status:** Execução pública Ollama validada; llama.cpp interno CUDA/Vulkan validado via socket Unix nativo; ciclo de vida supervisionado validado; catálogo gerenciado validado, integração sequencial explícita pela API validada nas duas GPUs de referência; cache CUDA persistente em validação; roteamento automático/concorrência multimotor e compatibilidade ampliada com CPU/runtimes pendentes.
+**Status:** Execução pública Ollama validada; llama.cpp interno CUDA/Vulkan validado via socket Unix nativo; ciclo de vida supervisionado validado; catálogo gerenciado validado, integração sequencial explícita pela API validada nas duas GPUs de referência; cache CUDA persistente validado na RTX 2060 de referência; executor de benchmark em validação; roteamento automático/concorrência multimotor e compatibilidade ampliada com CPU/runtimes pendentes.
 
 **Objetivo:** Estabelecer o primeiro caminho suportado de inferência local e uma forma consistente de identificar backends de execução utilizáveis.
 
