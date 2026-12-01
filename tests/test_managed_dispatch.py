@@ -323,3 +323,20 @@ class ManagedDispatchTests(unittest.TestCase):
         self.assertTrue(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
         self.assertEqual(self.request(runtime="llama-amd", model="qwen:4b", prompt="test")[0], 503)
         self.factory.assert_not_called()
+
+    def test_managed_metrics_only_after_successful_cleanup(self):
+        self.fake.last_metrics = {"source": "llama.cpp", "generated_tokens": 20}
+        answer, report = self.dispatch.run("llama-amd", "qwen:4b", "test", "foreground",
+                                           include_metrics=True)
+        self.assertEqual(answer, "answer")
+        self.assertEqual(report["backend"], self.fake.last_metrics)
+        for key in ("managed_startup_ms", "managed_generation_ms", "managed_cleanup_ms"):
+            self.assertGreaterEqual(report[key], 0)
+        self.assertEqual(self.fake.state, "stopped")
+        self.assertFalse(self.dispatch.uncertain.is_set())
+
+    def test_metrics_cleanup_failure_still_refuses(self):
+        self.fake.fail = "cleanup"
+        with self.assertRaises(RuntimeAdapterError):
+            self.dispatch.run("llama-amd", "qwen:4b", "test", "foreground", include_metrics=True)
+        self.assertTrue(self.dispatch.uncertain.is_set())
