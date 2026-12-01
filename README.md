@@ -97,7 +97,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | Storage and persistence | Separate application state from large AI assets | Implemented |
 | Observability | Report decisions, workload activity, and resource information | Implemented |
 
-Ollama remains the default public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); the managed catalog was validated in PR #23. Opt-in explicit sequential managed API inference is experimental and pending physical integration validation; automatic routing stays Ollama-only and direct CLI generation is blocked while managed execution is enabled. LiteLLM remains a candidate.
+Ollama remains the default public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); the managed catalog was validated in PR #23. Opt-in explicit sequential managed API inference was validated on both reference GPUs in [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); optional persistent CUDA compilation cache is experimental, with reference standalone results and integrated validation pending; automatic routing stays Ollama-only and direct CLI generation is blocked while managed execution is enabled. LiteLLM remains a candidate.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
 
@@ -247,7 +247,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
 | Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
 
-Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; o catálogo gerenciado foi validado no PR #23. Inferência gerenciada explícita e sequencial pela API é experimental, opcional e aguarda validação física integrada; roteamento automático permanece somente Ollama e geração direta pela CLI é bloqueada enquanto execução gerenciada estiver habilitada. LiteLLM permanece candidato.
+Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; o catálogo gerenciado foi validado no PR #23. Inferência gerenciada explícita e sequencial pela API foi validada nas duas GPUs de referência no [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); cache persistente de compilação CUDA opcional é experimental, com resultados isolados de referência e validação integrada pendente; roteamento automático permanece somente Ollama e geração direta pela CLI é bloqueada enquanto execução gerenciada estiver habilitada. LiteLLM permanece candidato.
 
 Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
 
