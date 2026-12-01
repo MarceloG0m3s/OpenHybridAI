@@ -140,7 +140,8 @@ def make_server(port=8765):
                         name: {"engine": settings["engine"], "backend": settings["backend"],
                                "gpu_pci_address": settings["gpu_pci_address"],
                                "allowed_models": [settings["model_alias"]],
-                               "state": "configured", "explicit_only": True}
+                               "state": "configured", "explicit_only": True,
+                               "cuda_cache_enabled": settings["cuda_cache_enabled"]}
                         for name, settings in config["managed_runtimes"].items()}
                 self._send_json(200, result)
             elif route == "/v1/runtimes/ollama" or route.startswith("/v1/runtimes/ollama/"):
