@@ -340,3 +340,13 @@ class ManagedDispatchTests(unittest.TestCase):
         with self.assertRaises(RuntimeAdapterError):
             self.dispatch.run("llama-amd", "qwen:4b", "test", "foreground", include_metrics=True)
         self.assertTrue(self.dispatch.uncertain.is_set())
+
+    def test_api_managed_metrics_opt_in(self):
+        self.fake.last_metrics = {"source": "llama.cpp", "generated_tokens": 10}
+        self.start_api()
+        status, result = self.request(runtime="llama-amd", model="qwen:4b",
+                                      prompt="test", include_metrics=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["metrics"]["backend"], self.fake.last_metrics)
+        self.assertGreaterEqual(result["metrics"]["managed_cleanup_ms"], 0)
+        self.assertEqual(self.fake.state, "stopped")
