@@ -108,7 +108,7 @@ def _normalize_managed(config, storage):
             raise ValueError("Invalid or conflicting managed runtime identifier.")
         if (not isinstance(settings, dict)
                 or not _MANAGED_REQUIRED <= set(settings)
-                or set(settings) - (_MANAGED_REQUIRED | {"startup_timeout"})
+                or set(settings) - (_MANAGED_REQUIRED | {"startup_timeout", "cuda_cache_enabled"})
                 or settings["engine"] != "llama.cpp"):
             raise ValueError("Managed runtime requires an explicit llama.cpp specification.")
         fields = {key: settings[key] for key in _MANAGED_SPEC_FIELDS}
@@ -129,11 +129,15 @@ def _normalize_managed(config, storage):
         timeout = settings.get("startup_timeout", 240)
         if type(timeout) is not int or not 1 <= timeout <= 600:
             raise ValueError("Invalid managed runtime startup timeout.")
+        cache_enabled = settings.get("cuda_cache_enabled", False)
+        if type(cache_enabled) is not bool or (cache_enabled and spec.backend != "cuda"):
+            raise ValueError("Persistent CUDA cache requires an explicit CUDA opt-in.")
         addresses.add(address)
         devices.add(device_key)
         normalized[name] = {
             "engine": "llama.cpp", **asdict(spec),
             "gpu_pci_address": address, "startup_timeout": timeout,
+            "cuda_cache_enabled": cache_enabled,
         }
     config["managed_runtimes"] = normalized
     return _normalize_managed_execution(config)
@@ -182,7 +186,8 @@ def create_managed_runtime(config, name, paths, *, runtime_dir):
     _, settings = select_managed_runtime(config, name)
     spec = LlamaServerSpec(**{key: settings[key] for key in _MANAGED_SPEC_FIELDS})
     return LlamaServerManager(spec, paths, runtime_dir=runtime_dir,
-                              startup_timeout=settings["startup_timeout"])
+                              startup_timeout=settings["startup_timeout"],
+                              cuda_cache_enabled=settings.get("cuda_cache_enabled", False))
 
 
 def select_runtime(config, name=None):
