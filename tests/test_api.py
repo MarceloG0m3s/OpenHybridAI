@@ -250,3 +250,33 @@ class LocalAPITests(unittest.TestCase):
                 self.assertEqual(self.request({"model": "test:tag", "prompt": "hi", **fields}), 400)
             route.assert_not_called()
             client.assert_not_called()
+
+    def test_metrics_opt_in_and_default_response_compatibility(self):
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            client.generate.return_value = "hello"
+            client.validation_key = "runtime:ollama:http://127.0.0.1:11434:0.40.19"
+            client.last_metrics = {"source": "ollama", "generated_tokens": 12}
+            for enabled in (False, True):
+                conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+                try:
+                    conn.request("POST", "/v1/inference", json.dumps({
+                        "model": "test:tag", "prompt": "hi", "include_metrics": enabled}),
+                        {"Content-Type": "application/json"})
+                    with conn.getresponse() as response:
+                        self.assertEqual(response.status, 200)
+                        body = json.loads(response.read())
+                    self.assertEqual(body["response"], "hello")
+                    if enabled:
+                        self.assertEqual(body["metrics"], {"backend": client.last_metrics})
+                    else:
+                        self.assertNotIn("metrics", body)
+                finally:
+                    conn.close()
+
+    def test_invalid_metrics_flag_rejected_before_backend(self):
+        with patch("openhybridai.api.create_runtime") as client:
+            for value in (None, 1, "true", [], {}):
+                self.assertEqual(self.request({"model": "test:tag", "prompt": "hi",
+                                               "include_metrics": value}), 400)
+            client.assert_not_called()
