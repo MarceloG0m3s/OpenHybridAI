@@ -8,6 +8,7 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+from .inference_metrics import ollama_metrics
 from .runtime_contract import (
     DispatchRefused, LocalRuntimeAdapter, RuntimeAdapterError, RuntimeCapabilities,
 )
@@ -86,6 +87,7 @@ class OllamaClient:
         self.timeout = timeout
         self.allowed_models = frozenset(allowed_models)
         self.validation_key = None
+        self.last_metrics = None
 
     def _request(self, path, payload=None, *, before_send=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -189,6 +191,7 @@ class OllamaClient:
 
     def generate(self, model: str, prompt: str, *, before_send=None, keep_alive_seconds=None) -> str:
         self.validation_key = None
+        self.last_metrics = None
         if keep_alive_seconds is not None and not valid_keep_alive_seconds(keep_alive_seconds):
             raise ValueError("keep_alive_seconds must be an integer from 1 to 300.")
         if not local_model_name(model):
@@ -219,6 +222,7 @@ class OllamaClient:
                 or result.get("model") != model
                 or not isinstance(response, str) or not response.strip()):
             raise OllamaError("Ollama did not return a completed local text response.")
+        self.last_metrics = ollama_metrics(result)
         self.validation_key = self._key(version)
         return response
 
