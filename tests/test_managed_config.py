@@ -150,3 +150,25 @@ class ManagedConfigTests(unittest.TestCase):
         self.assertTrue(config["legacy_ollama"])
         self.assertEqual(select_runtime(config)[0], "default")
         self.assertEqual(set(config["managed_runtimes"]), {"llama-amd"})
+
+    def test_cuda_cache_opt_in_is_lazy_and_defaults_off(self):
+        baseline = self.load({"llama-nvidia": self.cuda, "llama-amd": self.vulkan})
+        self.assertFalse(baseline["managed_runtimes"]["llama-nvidia"]["cuda_cache_enabled"])
+        self.assertFalse(baseline["managed_runtimes"]["llama-amd"]["cuda_cache_enabled"])
+        with patch("openhybridai.lifecycle.cache_arguments") as cache:
+            config = self.load({"llama-nvidia": {**self.cuda, "cuda_cache_enabled": True}})
+            manager = create_managed_runtime(config, "llama-nvidia", self.paths,
+                                             runtime_dir=self.paths.state_dir)
+            self.assertTrue(manager.cuda_cache_enabled)
+            self.assertEqual(manager.state, "stopped")
+            cache.assert_not_called()
+        self.assertFalse((self.paths.state_dir / "cuda-cache").exists())
+
+    def test_cuda_cache_rejects_unsafe_options(self):
+        for settings in ({**self.cuda, "cuda_cache_enabled": 1},
+                         {**self.cuda, "cuda_cache_enabled": "true"},
+                         {**self.vulkan, "cuda_cache_enabled": True},
+                         {**self.cuda, "cuda_cache_path": "/tmp/other"},
+                         {**self.cuda, "cuda_cache_maxsize": 1}):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                self.load({"managed": settings})

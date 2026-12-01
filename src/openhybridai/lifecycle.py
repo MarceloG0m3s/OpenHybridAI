@@ -1,4 +1,4 @@
-"""Experimental, supervised llama-server lifecycle; not connected to public API."""
+"""Experimental supervised llama-server lifecycle."""
 
 import hashlib
 import json
@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from .cuda_cache import cache_arguments
 from .runtime import create_runtime, local_model_name
 from .runtime_contract import DispatchRefused, RuntimeAdapterError
 
@@ -67,11 +68,15 @@ class LlamaServerManager:
     manager alive until stop succeeds. A process crash may leave an orphan.
     """
 
-    def __init__(self, spec, paths, *, runtime_dir, startup_timeout=240):
+    def __init__(self, spec, paths, *, runtime_dir, startup_timeout=240,
+                 cuda_cache_enabled=False):
         if not isinstance(spec, LlamaServerSpec):
             raise ValueError("LlamaServerSpec required.")
         if type(startup_timeout) is not int or not 1 <= startup_timeout <= 600:
             raise ValueError("Invalid startup timeout.")
+        if type(cuda_cache_enabled) is not bool or (cuda_cache_enabled and spec.backend != "cuda"):
+            raise ValueError("Persistent CUDA cache requires an explicit CUDA opt-in.")
+        self.cuda_cache_enabled = cuda_cache_enabled
         self.spec = spec
         self.paths = paths
         self.runtime_dir = Path(runtime_dir)
@@ -197,6 +202,7 @@ class LlamaServerManager:
             self._state = "starting"
             try:
                 devices, backend = self._preflight()
+                cache = cache_arguments(self.spec, self.paths) if self.cuda_cache_enabled else []
                 self._directory = Path(tempfile.mkdtemp(prefix="ohai-", dir=self.runtime_dir))
                 self._token = uuid.uuid4().hex
                 self._name = "ohai-llama-" + self._token
@@ -208,7 +214,7 @@ class LlamaServerManager:
                     "create", "--name", self._name, "--label", _LABEL + "=" + self._token,
                     "--pull=never", "--network=none", *devices,
                     "--security-opt=label=disable", "--cap-drop=ALL",
-                    "--security-opt=no-new-privileges",
+                    "--security-opt=no-new-privileges", *cache,
                     "-v", self.spec.model_file + ":" + _MODEL_PATH + ":ro",
                     "-v", str(self._directory) + ":/run/ohai:rw",
                     self.spec.image_id, "--model", _MODEL_PATH,

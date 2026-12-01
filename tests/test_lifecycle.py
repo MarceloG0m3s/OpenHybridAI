@@ -259,3 +259,48 @@ class LifecycleTests(unittest.TestCase):
             run.side_effect = subprocess.TimeoutExpired("podman", 7)
             with self.assertRaises(LifecycleError):
                 LlamaServerManager._podman(self.manager, "info", timeout=7)
+
+    def test_cuda_cache_disabled_by_default(self):
+        with patch("openhybridai.lifecycle.cache_arguments") as cache:
+            self.start()
+            cache.assert_not_called()
+            create = next(e for e in self.events if e[0] == "create")
+            self.assertNotIn("CUDA_CACHE_PATH=/cuda-cache", create)
+            self.manager.stop()
+
+    def test_enabled_cache_mount_preserved_across_stop(self):
+        directory = self.assets.parent / "private-cache"
+        directory.mkdir(mode=0o700)
+        entry = directory / "compiled"
+        entry.write_bytes(b"compiled")
+        self.manager.cuda_cache_enabled = True
+        with patch("openhybridai.lifecycle.cache_arguments",
+                   return_value=["--env", "CUDA_CACHE_PATH=/cuda-cache",
+                                 "-v", str(directory) + ":/cuda-cache:rw"]) as cache:
+            for _ in range(2):
+                self.start()
+                self.manager.stop()
+            self.assertEqual(cache.call_count, 2)
+        self.assertEqual(entry.read_bytes(), b"compiled")
+        creates = [e for e in self.events if e[0] == "create"]
+        self.assertEqual(len(creates), 2)
+        for create in creates:
+            self.assertIn(str(directory) + ":/cuda-cache:rw", create)
+            self.assertLess(create.index("CUDA_CACHE_PATH=/cuda-cache"),
+                            create.index(self.spec.image_id))
+
+    def test_cache_failure_never_creates_container(self):
+        self.manager.cuda_cache_enabled = True
+        with patch("openhybridai.lifecycle.cache_arguments",
+                   side_effect=RuntimeAdapterError("unsafe cache")):
+            with self.assertRaises(RuntimeAdapterError):
+                self.start()
+        self.assertFalse(any(e[0] in {"create", "start"} for e in self.events))
+        self.assertEqual(self.manager.state, "stopped")
+
+    def test_invalid_cache_opt_in_rejected_by_constructor(self):
+        for spec, enabled in ((self.spec, 1),
+                              (replace(self.spec, backend="vulkan", device="0000:2d:00.0"), True)):
+            with self.assertRaises(ValueError):
+                LlamaServerManager(spec, self.paths, runtime_dir=self.runtime,
+                                   cuda_cache_enabled=enabled)
