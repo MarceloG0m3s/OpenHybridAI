@@ -226,7 +226,7 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
-            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds", "prefer_resident"}:
+            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds", "prefer_resident", "include_metrics"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
                 return
             provider = payload.get("provider", "local")
@@ -236,6 +236,10 @@ def make_server(port=8765):
             model, prompt = payload.get("model"), payload.get("prompt")
             if not isinstance(model, str) or not isinstance(prompt, str):
                 self._send_json(400, {"error": "Fields 'model' and 'prompt' are required."})
+                return
+            include_metrics = payload.get("include_metrics", False)
+            if type(include_metrics) is not bool:
+                self._send_json(400, {"error": "include_metrics must be a boolean."})
                 return
             generation_options = {}
             if "keep_alive_seconds" in payload:
@@ -290,13 +294,18 @@ def make_server(port=8765):
                     try:
                         managed.require_clear()
                         if is_managed:
-                            answer = managed.run(name, model, prompt, priority)
+                            metrics = {}
+                            if include_metrics:
+                                answer, metrics = managed.run(name, model, prompt, priority, include_metrics=True)
+                            else:
+                                answer = managed.run(name, model, prompt, priority)
                             paths.require_ready()
                             store.record_event("inference", "completed", details={
                                 "provider": "local", "runtime": name, "priority": priority,
                                 "selection": "explicit", "engine": "llama.cpp"})
                             self._send_json(200, {"provider": "local", "runtime": name,
-                                                  "model": model, "response": answer})
+                                                  "model": model, "response": answer,
+                                                  **({"metrics": metrics} if include_metrics else {})})
                             return
                     except DispatchRefused as exc:
                         store.record_event("inference_dispatch", "declined", details={
@@ -432,7 +441,9 @@ def make_server(port=8765):
                     details={"backend": runtime.validation_key, "runtime": name,
                              "evidence": "completed local inference response"},
                 )
-                self._send_json(200, {"provider": "local", "runtime": name, "model": model, "response": answer})
+                self._send_json(200, {"provider": "local", "runtime": name, "model": model, "response": answer,
+                                      **({"metrics": {"backend": getattr(runtime, "last_metrics", None)}}
+                                         if include_metrics else {})})
             finally:
                 if parallel:
                     released = admission.release(slot)
