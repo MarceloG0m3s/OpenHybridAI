@@ -197,6 +197,20 @@ class OllamaClientTests(unittest.TestCase):
             with self.assertRaises(OllamaError):
                 client.status()
 
+    def test_native_metrics_only_from_completed_generation(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        replies = [{"version": "0.40.19"}, {"models": [{"name": MODEL}]},
+                   {"details": {"format": "gguf"}},
+                   {"done": True, "model": MODEL, "response": "hello",
+                    "eval_count": 90, "eval_duration": 1000000000}]
+        with patch.object(client, "_request", side_effect=replies):
+            self.assertEqual(client.generate(MODEL, "hi"), "hello")
+        self.assertEqual(client.last_metrics["generated_tokens_per_second"], 90)
+        with self.assertRaises(ValueError):
+            client.generate("unauthorized:tag", "hi")
+        self.assertIsNone(client.last_metrics)
+        self.assertIsNone(client.validation_key)
+
 
 if __name__ == "__main__":
     unittest.main()
