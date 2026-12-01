@@ -7,6 +7,7 @@ cross-process lock. External clients must not submit work to the backends.
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from .config import create_managed_runtime
@@ -134,7 +135,7 @@ class ManagedDispatch:
         if reasons:
             raise DispatchRefused(reasons)
 
-    def run(self, name, model, prompt, priority):
+    def run(self, name, model, prompt, priority, *, include_metrics=False):
         """Called only while holding the API's exclusive sequential slot."""
         settings = self.config["managed_runtimes"][name]
         if model != settings["model_alias"] or not isinstance(prompt, str) or not prompt.strip():
@@ -148,12 +149,15 @@ class ManagedDispatch:
         # actual startup and generation callbacks.
         self._authorize(name, priority, "startup", None)
         manager = create_managed_runtime(self.config, name, self.paths, runtime_dir=root)
+        started = time.monotonic()
         try:
             manager.start(before_start=lambda: self._authorize(
                 name, priority, "startup", manager.container_name))
+            ready = time.monotonic()
             answer = manager.generate(prompt, before_send=lambda: self._authorize(
                 name, priority, "generation", manager.container_name))
-            return answer
+            generated = time.monotonic()
+            metrics = getattr(manager, "last_metrics", None)
         finally:
             try:
                 # Do not retry an incomplete cleanup automatically.
@@ -167,3 +171,8 @@ class ManagedDispatch:
                 self.failed_manager = manager
                 self.uncertain.set()
                 raise RuntimeAdapterError("Managed cleanup unconfirmed; execution blocked.") from exc
+        if include_metrics:
+            return answer, {"backend": metrics, "managed_startup_ms": (ready - started) * 1000,
+                            "managed_generation_ms": (generated - ready) * 1000,
+                            "managed_cleanup_ms": (time.monotonic() - generated) * 1000}
+        return answer
