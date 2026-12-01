@@ -38,7 +38,8 @@ class LocalRuntimeAdapter(Protocol):
     residency() is read-only and follows the normalized residency report
     shape; unsupported operations must fail, never invent empty inventories.
     generate() returns a completed local text response. It must reset
-    validation_key before any attempt and set it only after verified success.
+    validation_key and last_metrics before any attempt and set them only after
+    verified success. Missing backend timings remain unknown.
     A supplied before_send hook must execute exactly once immediately before
     generation transport, propagate DispatchRefused unchanged, and prevent
     transport on refusal. Unsupported options must be rejected before send.
@@ -50,6 +51,8 @@ class LocalRuntimeAdapter(Protocol):
     host: str | None
     port: int | None
     validation_key: str | None
+    # Optional native measurements from the last successful generation only.
+    last_metrics: dict | None
     capabilities: RuntimeCapabilities
 
     def status(self) -> dict: ...

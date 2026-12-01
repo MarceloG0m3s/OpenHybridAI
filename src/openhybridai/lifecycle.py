@@ -88,6 +88,7 @@ class LlamaServerManager:
         self._directory = None
         self._client = None
         self._container_id = None
+        self.last_metrics = None
 
     @property
     def state(self):
@@ -266,6 +267,7 @@ class LlamaServerManager:
             if not callable(before_send):
                 raise ValueError("Explicit generation authorization callback required.")
 
+            self.last_metrics = None
             committed = False
 
             def authorize():
@@ -280,7 +282,9 @@ class LlamaServerManager:
                 if self._owned_container() != (self._container_id, True):
                     self._state = "execution_uncertain"
                     raise LifecycleError("Managed server is no longer available.")
-                return self._client.generate(self.spec.model_alias, prompt, before_send=authorize)
+                answer = self._client.generate(self.spec.model_alias, prompt, before_send=authorize)
+                self.last_metrics = getattr(self._client, "last_metrics", None)
+                return answer
             except BaseException:
                 if committed:
                     self._state = "execution_uncertain"

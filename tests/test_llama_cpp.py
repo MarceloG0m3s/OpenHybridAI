@@ -169,3 +169,14 @@ class LlamaCppTests(unittest.TestCase):
                 factory.assert_called_once()
                 conn.request.assert_called_once()
                 conn.close.assert_called_once()
+
+    def test_native_metrics_only_from_completed_generation(self):
+        result = {**RESULT, "timings": {"prompt_n": 35, "prompt_ms": 100,
+                                        "predicted_n": 80, "predicted_ms": 1000}}
+        with patch.object(self.client, "_request", side_effect=[HEALTH, PROPS, MODELS, result]):
+            self.assertEqual(self.client.generate(MODEL, "hi", before_send=Mock()), "OK")
+        self.assertEqual(self.client.last_metrics["generated_tokens_per_second"], 80)
+        with self.assertRaises(ValueError):
+            self.client.generate(MODEL, "hi")
+        self.assertIsNone(self.client.last_metrics)
+        self.assertIsNone(self.client.validation_key)
