@@ -7,6 +7,7 @@ and state. No forced unload, retries, cloud fallback or host configuration.
 import argparse
 import http.client
 import json
+import math
 import socket
 import statistics
 import subprocess
@@ -15,6 +16,7 @@ import time
 
 from .api import make_server
 from .config import load_config
+from .desktop_guard import _valid
 from .resources import collect_resources
 from .runtime import create_runtime, local_model_name
 from .storage import StoragePaths
@@ -122,14 +124,44 @@ def _wait_ready(port, config, name, pci):
         util = gpu["utilization_percent"]
         if (not status["stale"] and not health["last_pressure_reasons"]
                 and health["healthy_samples"] >= status["background_recovery_samples"]
-                and ram is not None and ram >= (guard["min_available_ram_mib"] + budget["ram_mib"]) * 1024**2
-                and total is not None and used is not None
+                and _valid(ram, 0) and ram >= (guard["min_available_ram_mib"] + budget["ram_mib"]) * 1024**2
+                and _valid(total, 1) and _valid(used, 0, total)
                 and total - used >= (guard["min_free_vram_mib"] + budget["vram_mib"]) * 1024**2
-                and util is not None and 0 <= util <= 20):
+                and _valid(util, 0, 20)):
             return snapshot
         if time.monotonic() >= deadline:
             raise RuntimeError("Resources did not recover; benchmark stopped.")
         time.sleep(2)
+
+
+def sampled_resources(samples):
+    """Summaries of observed samples, never claims about unsampled peaks."""
+    result = {"samples": len(samples)}
+    for key in ("vram_used_bytes", "temperature_c", "hotspot_c",
+                "memory_temperature_c", "utilization_percent", "power_w"):
+        values = [v for row in samples
+                  if type(v := row["target_gpu"].get(key)) in (int, float)
+                  and 0 <= v <= 2**63 - 1 and math.isfinite(v)]
+        result[key + "_max_observed"] = max(values) if values else None
+        if key == "power_w":
+            result["power_w_mean_sampled"] = statistics.mean(values) if values else None
+    ram = [v for row in samples
+           if type(v := row["available_ram_bytes"]) is int and 0 <= v <= 2**63 - 1]
+    result["ram_available_bytes_min_observed"] = min(ram) if ram else None
+    return result
+
+
+def _wait_scheduler(port):
+    deadline = time.monotonic() + 5
+    while True:
+        scheduler = _request(port, "/v1/scheduler")
+        if scheduler["max_active"] != 1 or scheduler.get("execution_state_uncertain"):
+            raise RuntimeError("Unexpected scheduler state.")
+        if not scheduler["active"] and not scheduler["pending"]:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Scheduler did not release slot.")
+        time.sleep(0.1)
 
 
 def validate_config(config, model, names):
@@ -196,23 +228,45 @@ def run(model, names, rounds=3):
                    "priority": "background", "include_metrics": True}
         if name not in managed:
             payload["keep_alive_seconds"] = 1
+        samples = []
+        sample_errors = []
+        stop = threading.Event()
+
+        def sample():
+            while not stop.is_set():
+                try:
+                    row = _resources(pci)
+                    if not stop.is_set():
+                        samples.append(row)
+                except Exception:
+                    sample_errors.append("telemetry_unavailable")
+                if stop.wait(1):
+                    break
+
+        observer = threading.Thread(target=sample, daemon=True)
         start = time.monotonic()
-        body = _request(port, "/v1/inference", payload)
-        elapsed = (time.monotonic() - start) * 1000
+        observer.start()
+        try:
+            body = _request(port, "/v1/inference", payload)
+            elapsed = (time.monotonic() - start) * 1000
+        finally:
+            stop.set()
+            observer.join(timeout=10)
+            if observer.is_alive():
+                raise RuntimeError("Telemetry observer did not stop.")
         if (body.get("provider") != "local" or body.get("runtime") != name
                 or body.get("model") != model or not isinstance(body.get("response"), str)
                 or not body["response"].strip() or not isinstance(body.get("metrics"), dict)):
             raise RuntimeError("Unexpected benchmark response.")
-        scheduler = _request(port, "/v1/scheduler")
-        if (scheduler["active"] or scheduler["pending"] or scheduler["max_active"] != 1
-                or scheduler.get("execution_state_uncertain")):
-            raise RuntimeError("Unexpected scheduler state.")
+        _wait_scheduler(port)
         _wait_empty(config)
         if not _managed_clear() or _containers() != original:
             raise RuntimeError("Container cleanup not confirmed.")
         row = {"runtime": name, "prompt_index": prompt_index,
                "warmup": warmup, "latency_ms": elapsed,
                "metrics": body["metrics"], "before": before,
+               "observed_resources": sampled_resources(samples),
+               "telemetry_error_count": len(sample_errors),
                "after_release": _resources(pci)}
         print(json.dumps(row, ensure_ascii=False), flush=True)
         if not warmup:
