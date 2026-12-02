@@ -31,9 +31,9 @@ def config():
             "concurrency": SECTION}
 
 
-def metrics(ram=8192, vram=6144):
+def metrics(ram=8192, vram=6144, runtime="nvidia"):
     return {"memory": {"total_bytes": 16384 * MIB, "available_bytes": ram * MIB},
-            "target_gpu": {"status": "partial", "vram_total_bytes": 8192 * MIB,
+            "target_gpu": {"pci_address": MAPPING[runtime], "status": "partial", "vram_total_bytes": 8192 * MIB,
                            "vram_used_bytes": (8192 - vram) * MIB}}
 
 
@@ -49,6 +49,67 @@ def snapshot(ram=8192):
 class ResourceAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.a = ResourceAdmission(config(), wait_seconds=0.1)
+
+    def test_physical_gpu_aliases_cannot_overlap(self):
+        cfg = config()
+        cfg["routing"] = {"gpu_pci_addresses": {**MAPPING, "llama-nvidia": MAPPING["nvidia"]}}
+        cfg["concurrency"] = {"enabled": True, "runtime_budgets": {
+            **BUDGETS, "llama-nvidia": BUDGETS["nvidia"]}}
+        a = ResourceAdmission(cfg, wait_seconds=0.03)
+        self.assertTrue(a.acquire("foreground", "nvidia"))
+        # Conflict exists before either request reserves memory.
+        self.assertFalse(a.acquire("foreground", "llama-nvidia"))
+        self.assertTrue(a.acquire("foreground", "amd"))
+        self.assertEqual(a.snapshot()["active_gpu_pci_addresses"], sorted(MAPPING.values()))
+        a.release("nvidia")
+        self.assertTrue(a.acquire("foreground", "llama-nvidia"))
+        self.assertEqual(a.reserve("llama-nvidia", "llama-nvidia", metrics())[0], [])
+        self.assertEqual(a.snapshot()["reservations"][0]["gpu_pci_address"], MAPPING["nvidia"])
+        self.assertFalse(a.acquire("foreground", "nvidia"))
+        a.release("llama-nvidia")
+        a.release("amd")
+        self.assertEqual(a.snapshot()["active_gpu_pci_addresses"], [])
+
+    def test_wrong_or_missing_physical_identity_refuses_reservation(self):
+        self.assertTrue(self.a.acquire("foreground", "nvidia"))
+        for report in (metrics(runtime="amd"), metrics()):
+            if report["target_gpu"]["pci_address"] == MAPPING["nvidia"]:
+                del report["target_gpu"]["pci_address"]
+            reasons, audit = self.a.reserve("nvidia", "nvidia", report)
+            self.assertEqual(reasons, ["reservation_gpu_identity_mismatch"])
+            self.assertEqual(audit["gpu_pci_address"], MAPPING["nvidia"])
+            self.assertEqual(self.a.snapshot()["reservations"], [])
+        self.assertEqual(self.a.reserve("nvidia", "nvidia", metrics())[0], [])
+        self.a.release("nvidia")
+
+    def test_auto_reservation_exposes_physical_identity(self):
+        self.assertTrue(self.a.acquire("foreground", None))
+        self.assertEqual(self.a.snapshot()["active_gpu_pci_addresses"], [])
+        self.assertEqual(self.a.reserve(None, "amd", metrics(runtime="amd"))[0], [])
+        self.assertEqual(self.a.snapshot()["active_gpu_pci_addresses"], [MAPPING["amd"]])
+        self.assertFalse(self.a.acquire("foreground", "nvidia"))
+        self.a.release(None)
+
+    def test_invalid_or_incomplete_admission_mapping(self):
+        for mapping in ({"nvidia": MAPPING["nvidia"]}, {**MAPPING, "amd": "invalid"},
+                        {**MAPPING, "amd": "0000:2D:00.0"}):
+            cfg = config()
+            cfg["routing"] = {"gpu_pci_addresses": mapping}
+            with self.assertRaises(ValueError):
+                ResourceAdmission(cfg)
+
+    def test_admission_copies_mapping_and_budgets(self):
+        cfg = config()
+        cfg["routing"] = {"gpu_pci_addresses": dict(MAPPING)}
+        cfg["concurrency"] = {"enabled": True, "runtime_budgets": {
+            n: dict(budget) for n, budget in BUDGETS.items()}}
+        a = ResourceAdmission(cfg)
+        cfg["routing"]["gpu_pci_addresses"]["nvidia"] = MAPPING["amd"]
+        cfg["concurrency"]["runtime_budgets"]["nvidia"]["ram_mib"] = 1
+        self.assertTrue(a.acquire("foreground", "nvidia"))
+        self.assertEqual(a.reserve("nvidia", "nvidia", metrics())[1]["ram_mib"], 1024)
+        self.assertEqual(a.snapshot()["active_gpu_pci_addresses"], [MAPPING["nvidia"]])
+        a.release("nvidia")
 
     def test_configuration_opt_in_and_invalid(self):
         self.assertFalse(normalize_concurrency({}, config())["enabled"])
@@ -74,7 +135,7 @@ class ResourceAdmissionTests(unittest.TestCase):
         self.a.release("amd")
         self.assertTrue(self.a.acquire("foreground", None))
         self.assertFalse(self.a.acquire("foreground", "amd"))
-        self.assertEqual(self.a.reserve(None, "amd", metrics())[0], [])
+        self.assertEqual(self.a.reserve(None, "amd", metrics(runtime="amd"))[0], [])
         self.a.release(None)
         self.assertEqual(self.a.snapshot()["pending"], 0)
 
@@ -82,13 +143,13 @@ class ResourceAdmissionTests(unittest.TestCase):
         for name in MAPPING:
             self.assertTrue(self.a.acquire("foreground", name))
         self.assertEqual(self.a.reserve("nvidia", "nvidia", metrics(ram=3500))[0], [])
-        reasons, audit = self.a.reserve("amd", "amd", metrics(ram=3500))
+        reasons, audit = self.a.reserve("amd", "amd", metrics(ram=3500, runtime="amd"))
         self.assertEqual(reasons, ["reservation_ram_low"])
         self.assertEqual(audit["required_available_ram_mib"], 4096)
         self.assertEqual(len(self.a.snapshot()["reservations"]), 1)
         released = self.a.release("nvidia")
         self.assertEqual(released["ram_mib"], 1024)
-        self.assertEqual(self.a.reserve("amd", "amd", metrics(ram=3500))[0], [])
+        self.assertEqual(self.a.reserve("amd", "amd", metrics(ram=3500, runtime="amd"))[0], [])
         self.a.release("amd")
         self.assertEqual(self.a.snapshot()["reservations"], [])
 
