@@ -116,6 +116,24 @@ class AdaptiveTests(unittest.TestCase):
         self.assertNotIn("never retain", json.dumps(audit, allow_nan=False))
         self.assertEqual(audit["limits"]["max_gpu_temperature_c"], 85)
 
+    def test_ambiguous_gpu_identity_is_unknown_in_audit(self):
+        for _ in range(3):
+            self.sample()
+        readings = healthy()
+        readings["gpus"].append(dict(readings["gpus"][0]))
+        self.read.side_effect = None
+        self.read.return_value = readings
+        reasons, audit = self.manager.check("nvidia", "foreground")
+        self.assertIn("target_telemetry_unknown", reasons)
+        self.assertIsNone(audit["fresh_metrics"]["target_gpu"]["pci_address"])
+        self.assertIsNone(audit["fresh_metrics"]["target_gpu"]["vram_total_bytes"])
+        self.assertEqual(self.manager.status()["runtimes"]["nvidia"]["healthy_samples"], 0)
+        self.read.return_value = healthy()
+        reasons, audit = self.manager.check("nvidia", "foreground")
+        self.assertEqual(reasons, [])
+        self.assertEqual(audit["fresh_metrics"]["target_gpu"]["pci_address"], MAPPING["nvidia"])
+        self.assertEqual(audit["fresh_metrics"]["desktop_gpu"]["pci_address"], MAPPING["amd"])
+
     def test_disabled_no_periodic_reads(self):
         settings = normalize_guard({}, {}, MAPPING)
         manager = AdaptiveResourceManager({**self.config, "desktop_guard": settings}, self.read)
