@@ -1,5 +1,6 @@
 """Experimental per-process runtime admission and conservative memory budgets."""
 
+import re
 import threading
 import time
 import uuid
@@ -37,7 +38,7 @@ def normalize_concurrency(section, config):
 
 
 class ResourceAdmission:
-    """At most two distinct explicit runtimes; auto requests are exclusive.
+    """At most two distinct physical GPUs; auto requests are exclusive.
 
     Strict priority/FIFO queue head ordering may leave a slot idle. Reservations
     are advisory accounting, never OS or GPU allocations.
@@ -46,7 +47,17 @@ class ResourceAdmission:
     def __init__(self, config, max_pending=4, wait_seconds=30):
         if max_pending < 2 or not 0 < wait_seconds <= 60:
             raise ValueError("Invalid admission limits.")
-        self.budgets = config["concurrency"]["runtime_budgets"]
+        self.budgets = {name: dict(budget) for name, budget in
+                        config["concurrency"]["runtime_budgets"].items()}
+        mapping = config["routing"]["gpu_pci_addresses"]
+        if set(mapping) != set(self.budgets) or any(
+                not isinstance(address, str) or not re.fullmatch(
+                    r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}[.][0-7]", address)
+                for address in mapping.values()):
+            raise ValueError("Admission requires canonical PCI mappings for all budgets.")
+        # Internal admission can account for alternate names on the same GPU.
+        # Public Ollama configuration still requires distinct mappings.
+        self.gpu_pci_addresses = dict(mapping)
         self.guard = config["desktop_guard"]
         self.max_pending = max_pending
         self.wait_seconds = wait_seconds
@@ -60,7 +71,9 @@ class ResourceAdmission:
     def _eligible(self, slot):
         return (not self._uncertain and len(self._active) < 2
                 and slot not in self._active and None not in self._active
-                and (slot is not None or not self._active))
+                and (not self._active if slot is None else
+                     all(self.gpu_pci_addresses[active] != self.gpu_pci_addresses[slot]
+                         for active in self._active)))
 
     def acquire(self, priority, slot):
         if not valid_priority(priority) or (slot is not None and slot not in self.budgets):
@@ -116,12 +129,16 @@ class ResourceAdmission:
                 reasons.append("reservation_ram_unknown")
             elif available < needed_ram * _MIB:
                 reasons.append("reservation_ram_low")
+            if (gpu.get("status") in ("available", "partial")
+                    and gpu.get("pci_address") != self.gpu_pci_addresses[runtime]):
+                reasons.append("reservation_gpu_identity_mismatch")
             if (gpu.get("status") not in ("available", "partial")
                     or not (_valid(vram_total, 1) and _valid(used, 0, vram_total))):
                 reasons.append("reservation_vram_unknown")
             elif vram_total - used < needed_vram * _MIB:
                 reasons.append("reservation_vram_low")
-            audit = {"runtime": runtime, "ram_mib": budget["ram_mib"],
+            audit = {"runtime": runtime, "gpu_pci_address": self.gpu_pci_addresses[runtime],
+                     "ram_mib": budget["ram_mib"],
                      "vram_mib": budget["vram_mib"], "other_reserved_ram_mib": ram,
                      "required_available_ram_mib": needed_ram,
                      "required_free_vram_mib": needed_vram,
@@ -132,7 +149,8 @@ class ResourceAdmission:
             if not reasons:
                 reservation_id = uuid.uuid4().hex
                 audit["reservation_id"] = reservation_id
-                self._active[slot] = {"runtime": runtime, **budget, "reservation_id": reservation_id}
+                self._active[slot] = {"runtime": runtime, "gpu_pci_address": self.gpu_pci_addresses[runtime],
+                                      **budget, "reservation_id": reservation_id}
             return reasons, audit
 
     def authorize_dispatch(self, slot, observed_at):
@@ -172,5 +190,9 @@ class ResourceAdmission:
                     "wait_seconds": self.wait_seconds, "parallel_enabled": True,
                     "execution_state_uncertain": self._uncertain,
                     "active_runtimes": sorted(s for s in self._active if s is not None),
+                    "active_gpu_pci_addresses": sorted({
+                        self.gpu_pci_addresses[slot] if slot is not None else reservation["gpu_pci_address"]
+                        for slot, reservation in self._active.items()
+                        if slot is not None or reservation is not None}),
                     "auto_exclusive_active": None in self._active,
                     "reservations": [dict(b) for b in self._active.values() if b is not None]}
