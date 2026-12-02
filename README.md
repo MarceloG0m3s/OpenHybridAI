@@ -97,7 +97,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | Storage and persistence | Separate application state from large AI assets | Implemented |
 | Observability | Report decisions, workload activity, and resource information | Implemented |
 
-Ollama remains the default public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); the managed catalog was validated in PR #23. Opt-in explicit sequential managed API inference was validated on both reference GPUs in [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); optional persistent CUDA compilation cache is experimental, with reference standalone results and integrated CUDA cold/warm validation completed on reference RTX 2060; automatic routing stays Ollama-only and direct CLI generation is blocked while managed execution is enabled. LiteLLM remains a candidate. An experimental four-runtime benchmark and opt-in inference metrics are available; physical benchmark validation is pending (see [MVP scope](docs/MVP_SCOPE.md)).
+Ollama remains the default public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); the managed catalog was validated in PR #23. Opt-in explicit sequential managed API inference was validated on both reference GPUs in [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); optional persistent CUDA compilation cache is experimental, with reference standalone results and integrated CUDA cold/warm validation completed on reference RTX 2060; automatic routing stays Ollama-only and direct CLI generation is blocked while managed execution is enabled. LiteLLM remains a candidate. An experimental four-runtime benchmark and opt-in inference metrics are available; reference physical benchmark completed (see [MVP scope](docs/MVP_SCOPE.md)).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
 
@@ -194,6 +194,11 @@ OpenHybridAI is distributed under the [MIT License](LICENSE).
 
 ---
 
+Reference benchmark completed ([PR #26](https://github.com/MarceloG0m3s/OpenHybridAI/pull/26#issuecomment-7300725987)): 12 warmups and 12 measured requests, verified identical GGUF weights, three matched prompts per runtime, unloaded models and warmed caches. Median API latency / generated tokens/s: Ollama CUDA 5.584 s / 91.49, Ollama ROCm 2.915 s / 116.31, llama.cpp CUDA 8.607 s / 91.51, llama.cpp Vulkan 6.619 s / 136.64. Both inventories empty and configuration preserved after cleanup. These are workstation-specific short-request results, not a universal ranking; no desktop frametime or energy measurement.
+
+Physical GPU admission now checks canonical PCI identities rather than runtime names alone. Alternate runtime names on one PCI address cannot occupy two internal admission slots, even before memory reservation. Reservations require fresh target telemetry carrying the matching PCI identity; duplicate readings for the same canonical PCI address are treated as unknown, not overwritten. The scheduler exposes `active_gpu_pci_addresses` and each reservation's `gpu_pci_address`. Public configuration still requires distinct Ollama mappings and rejects simultaneous managed execution and parallel admission. This is a prerequisite for mixed-engine concurrency, not its activation, not a cross-process GPU lease and not proof of actual backend placement.
+
+
 # Português
 
 ## Visão geral
@@ -247,7 +252,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
 | Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
 
-Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; o catálogo gerenciado foi validado no PR #23. Inferência gerenciada explícita e sequencial pela API foi validada nas duas GPUs de referência no [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); cache persistente de compilação CUDA opcional é experimental, com resultados isolados de referência e validação integrada CUDA frio/aquecido concluída na RTX 2060 de referência; roteamento automático permanece somente Ollama e geração direta pela CLI é bloqueada enquanto execução gerenciada estiver habilitada. LiteLLM permanece candidato. Benchmark experimental de quatro runtimes e métricas opcionais de inferência disponíveis; validação física do benchmark pendente (consulte [escopo do MVP](docs/MVP_SCOPE.md)).
+Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; o catálogo gerenciado foi validado no PR #23. Inferência gerenciada explícita e sequencial pela API foi validada nas duas GPUs de referência no [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); cache persistente de compilação CUDA opcional é experimental, com resultados isolados de referência e validação integrada CUDA frio/aquecido concluída na RTX 2060 de referência; roteamento automático permanece somente Ollama e geração direta pela CLI é bloqueada enquanto execução gerenciada estiver habilitada. LiteLLM permanece candidato. Benchmark experimental de quatro runtimes e métricas opcionais de inferência disponíveis; benchmark físico de referência concluído (consulte [escopo do MVP](docs/MVP_SCOPE.md)).
 
 Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
 
@@ -347,3 +352,8 @@ O OpenHybridAI é distribuído sob a [Licença MIT](LICENSE).
 **OpenHybridAI**  
 Local-first. Hybrid by choice. User-controlled.  
 Local-first. Híbrido por escolha. Controle do usuário.
+
+
+Benchmark de referência concluído ([PR #26](https://github.com/MarceloG0m3s/OpenHybridAI/pull/26#issuecomment-7300725987)): 12 aquecimentos e 12 solicitações medidas, pesos GGUF idênticos verificados, três prompts comparáveis por runtime, modelos descarregados e caches aquecidos. Mediana de latência da API / tokens gerados por segundo: Ollama CUDA 5,584 s / 91,49, Ollama ROCm 2,915 s / 116,31, llama.cpp CUDA 8,607 s / 91,51, llama.cpp Vulkan 6,619 s / 136,64. Inventários vazios e configuração preservada após limpeza. Resultados de solicitações curtas nesta estação, não ranking universal; sem medição de frametime ou energia.
+
+A admissão por GPU física verifica agora identidades PCI canônicas, não apenas nomes de runtimes. Nomes alternativos no mesmo PCI não podem ocupar dois slots internos, mesmo antes da reserva de memória. Reservas exigem telemetria atual do alvo com identidade PCI correspondente; leituras duplicadas do mesmo PCI canônico são consideradas desconhecidas, sem sobrescrita. O escalonador expõe `active_gpu_pci_addresses` e `gpu_pci_address` em cada reserva. A configuração pública ainda exige mapeamentos Ollama distintos e rejeita execução gerenciada simultaneamente à admissão paralela. Este é um pré-requisito da concorrência multimotor, não sua ativação, uma reserva de GPU entre processos ou prova de execução efetiva no dispositivo.

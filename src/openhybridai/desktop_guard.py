@@ -89,6 +89,25 @@ def _thermal(gpu, settings, prefix):
     return reasons
 
 
+def unique_gpu_readings(readings):
+    """Index unambiguous canonical PCI readings; duplicates are unknown."""
+    result, duplicates = {}, set()
+    if isinstance(readings, list):
+        for reading in readings:
+            if not isinstance(reading, dict):
+                continue
+            address = reading.get("pci_address")
+            if not isinstance(address, str) or not re.fullmatch(
+                    r"[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}[.][0-7]", address):
+                continue
+            address = address.lower()
+            if address in result:
+                duplicates.add(address)
+            result[address] = reading
+    return {address: reading for address, reading in result.items()
+            if address not in duplicates}
+
+
 def evaluate_guard(config, runtime, priority, snapshot):
     """Return fixed reason codes for refusing new work; empty means allowed.
 
@@ -110,8 +129,7 @@ def evaluate_guard(config, runtime, priority, snapshot):
         reasons.append("ram_low")
 
     readings = snapshot.get("gpus")
-    gpus = {g["pci_address"]: g for g in readings
-            if isinstance(g, dict) and isinstance(g.get("pci_address"), str)} if isinstance(readings, list) else {}
+    gpus = unique_gpu_readings(readings)
     target_address = config["routing"]["gpu_pci_addresses"].get(runtime)
     target = gpus.get(target_address, {})
     reasons.extend(_thermal(target, settings, "target"))

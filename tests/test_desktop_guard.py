@@ -57,6 +57,24 @@ class DesktopGuardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_guard(SETTINGS, {}, MAPPINGS)
 
+    def test_duplicate_target_readings_fail_closed_regardless_of_order(self):
+        readings = snapshot()
+        target = readings["gpus"][0]
+        hot = {**target, "temperature_c": 95}
+        for duplicates in ([target, hot], [hot, target]):
+            readings["gpus"] = [*duplicates, snapshot()["gpus"][1]]
+            for priority in ("foreground", "background", "opportunistic"):
+                self.assertIn("target_telemetry_unknown", self.evaluate(readings, priority))
+                self.assertIn("target_vram_unknown", self.evaluate(readings, priority))
+
+    def test_duplicate_desktop_case_variant_blocks_background(self):
+        readings = snapshot()
+        desktop = readings["gpus"][1]
+        readings["gpus"].append({**desktop, "pci_address": desktop["pci_address"].upper()})
+        self.assertEqual(self.evaluate(readings, "foreground"), [])
+        self.assertIn("desktop_telemetry_unknown", self.evaluate(readings, "background"))
+        self.assertIn("desktop_utilization_unknown", self.evaluate(readings, "background"))
+
     def test_ram_vram_and_thermal_for_all_priorities(self):
         readings = snapshot()
         readings["memory"]["available_bytes"] = 1024 * MIB

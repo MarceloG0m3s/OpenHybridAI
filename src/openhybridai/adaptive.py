@@ -3,7 +3,7 @@
 import threading
 import time
 
-from .desktop_guard import evaluate_guard, _valid
+from .desktop_guard import evaluate_guard, _valid, unique_gpu_readings
 
 _COLLECTION_TIMEOUT = 4.0
 _CLOSE_TIMEOUT = 5.0
@@ -15,7 +15,7 @@ def fresh_observation(started, now):
 
 
 def _metrics(config, runtime, snapshot):
-    """Copy only finite, bounded numeric readings used by guard policy."""
+    """Copy bounded readings and unambiguous PCI identities used by guard policy."""
     snapshot = snapshot if isinstance(snapshot, dict) else {}
     def numbers(data, fields):
         data = data if isinstance(data, dict) else {}
@@ -27,15 +27,15 @@ def _metrics(config, runtime, snapshot):
                                   "swap_total_bytes", "swap_used_bytes")})
     cpu = numbers(snapshot.get("cpu"), {"utilization_percent": 100})
     gpus = snapshot.get("gpus")
-    by_pci = {g["pci_address"]: g for g in gpus
-              if isinstance(g, dict) and isinstance(g.get("pci_address"), str)} if isinstance(gpus, list) else {}
+    by_pci = unique_gpu_readings(gpus)
     fields = {"utilization_percent": 100, "vram_total_bytes": 2**63 - 1,
               "vram_used_bytes": 2**63 - 1, "temperature_c": 150,
               "hotspot_c": 150, "memory_temperature_c": 150}
     def gpu(address):
         raw = by_pci.get(address, {})
         status = raw.get("status")
-        return {**numbers(raw, fields), "status": status if status in
+        return {**numbers(raw, fields), "pci_address": address if address in by_pci else None,
+                "status": status if status in
                 ("available", "partial", "unavailable") else "unknown"}
     target = config["routing"]["gpu_pci_addresses"].get(runtime)
     desktop = config["desktop_guard"]["desktop_gpu_pci_address"]
