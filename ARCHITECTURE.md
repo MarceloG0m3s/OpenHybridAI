@@ -217,6 +217,9 @@ The policy engine is the authority for authorization and spending decisions. It 
 
 ### Scheduler and Router
 
+Physical GPU admission now checks canonical PCI identities rather than runtime names alone. Alternate runtime names on one PCI address cannot occupy two internal admission slots, even before memory reservation. Reservations require fresh target telemetry carrying the matching PCI identity; duplicate readings for the same canonical PCI address are treated as unknown, not overwritten. The scheduler exposes `active_gpu_pci_addresses` and each reservation's `gpu_pci_address`. Public configuration still requires distinct Ollama mappings and rejects simultaneous managed execution and parallel admission. This is a prerequisite for mixed-engine concurrency, not its activation, not a cross-process GPU lease and not proof of actual backend placement.
+
+
 The scheduler chooses an eligible backend using workload requirements, validated capabilities, current resource availability, desktop protection rules, and policy decisions. It may select, defer, queue, pause, resume, or reject a workload.
 
 ### Runtime Adapters
@@ -657,6 +660,9 @@ Categoria desconhecida ou metadados ausentes não significam permissão para usa
 O mecanismo de políticas é a autoridade para decisões de autorização e gastos. Antes de qualquer envio à nuvem, ele avalia configurações do usuário, categoria da tarefa, permissões do provedor, orçamento, custo estimado e restrições dos dados.
 
 ### Scheduler and Router
+
+A admissão por GPU física verifica agora identidades PCI canônicas, não apenas nomes de runtimes. Nomes alternativos no mesmo PCI não podem ocupar dois slots internos, mesmo antes da reserva de memória. Reservas exigem telemetria atual do alvo com identidade PCI correspondente; leituras duplicadas do mesmo PCI canônico são consideradas desconhecidas, sem sobrescrita. O escalonador expõe `active_gpu_pci_addresses` e `gpu_pci_address` em cada reserva. A configuração pública ainda exige mapeamentos Ollama distintos e rejeita execução gerenciada simultaneamente à admissão paralela. Este é um pré-requisito da concorrência multimotor, não sua ativação, uma reserva de GPU entre processos ou prova de execução efetiva no dispositivo.
+
 
 O escalonador escolhe um backend elegível considerando requisitos da tarefa, capacidades validadas, disponibilidade atual de recursos, regras de proteção do desktop e decisões de política. Ele pode selecionar, adiar, enfileirar, pausar, retomar ou rejeitar uma tarefa.
 
