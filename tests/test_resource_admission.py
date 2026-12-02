@@ -124,6 +124,10 @@ class ResourceAdmissionTests(unittest.TestCase):
         bad["desktop_guard"]["adaptive_enabled"] = False
         with self.assertRaises(ValueError):
             normalize_concurrency(SECTION, bad)
+        bad = config()
+        bad["routing"] = {"gpu_pci_addresses": {n: MAPPING["nvidia"] for n in MAPPING}}
+        with self.assertRaises(ValueError):
+            normalize_concurrency(SECTION, bad)
 
     def test_distinct_slots_and_exclusive_auto(self):
         self.assertTrue(self.a.acquire("foreground", "nvidia"))
@@ -312,6 +316,8 @@ class ResourceAPITests(unittest.TestCase):
                     _, state = self.request("GET", "/v1/scheduler")
                     self.assertEqual(state["active"], 2)
                     self.assertEqual(len(state["reservations"]), 2)
+                    self.assertEqual(state["active_gpu_pci_addresses"], sorted(MAPPING.values()))
+                    self.assertEqual({r["gpu_pci_address"] for r in state["reservations"]}, set(MAPPING.values()))
                 finally:
                     leave.set()
                 self.assertEqual(first.result()[0], 200)
@@ -326,6 +332,8 @@ class ResourceAPITests(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
         self.assertEqual(state["reservations"], [])
+        self.assertEqual(state["active_gpu_pci_addresses"], [])
+        self.assertEqual({e["details"]["gpu_pci_address"] for e in events}, set(MAPPING.values()))
         self.assertEqual({e["details"]["reservation_id"] for e in events if e["status"] == "reserved"},
                          {e["details"]["reservation_id"] for e in events if e["status"] == "released"})
         self.assertNotIn("private-test-text", json.dumps(body))
