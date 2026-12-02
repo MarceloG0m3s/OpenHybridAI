@@ -77,9 +77,11 @@ A phase status applies only to the scope described in that phase. Initial hardwa
 | Explicit managed API | [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579): 194 tests, sequential CUDA 97.676 s and Vulkan 11.335 s end-to-end with real guard, scheduler and cleanup |
 | CUDA cache investigation | [Experiment](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7297345734): standalone lifecycle baseline 100.031 s, cold cache 97.659 s, reused cache 9.481 s; integrated implementation validated in [PR #25](https://github.com/MarceloG0m3s/OpenHybridAI/pull/25#issuecomment-7298859210): cold 96.278 s, warm 11.497 s |
 
-Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #24 passed 210 tests on Python 3.11–3.13; local tests reported OK.
+Reference dual-GPU trial: two independent HTTP 200 inferences, peak two reservations, sampled utilization 96% NVIDIA and 97% AMD with both reservations active, total 13.70 s, minimum available RAM 7419 MiB, peak core temperatures 61.03 °C / 58 °C. This establishes experimental concurrent execution on this workstation, not a speedup benchmark, sustained stability, shared VRAM, desktop frametime protection or universal compatibility. Parallel mode remains off by default. The post-trial configuration returned to sequential mode. CI through PR #26 passed 228 tests on Python 3.11–3.13; local tests reported OK.
 
-Next: validate the matched four-runtime benchmark runner (PR #26), then separately test desktop responsiveness and experimental heterogeneous admission. The PR #21 second requests measured 88.89 CUDA and 133.71 Vulkan decode tokens/s; different output lengths and few samples, not a definitive benchmark. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
+Reference benchmark completed ([PR #26](https://github.com/MarceloG0m3s/OpenHybridAI/pull/26#issuecomment-7300725987)): 12 warmups and 12 measured requests, verified identical GGUF weights, three matched prompts per runtime, unloaded models and warmed caches. Median API latency / generated tokens/s: Ollama CUDA 5.584 s / 91.49, Ollama ROCm 2.915 s / 116.31, llama.cpp CUDA 8.607 s / 91.51, llama.cpp Vulkan 6.619 s / 136.64. Both inventories empty and configuration preserved after cleanup. These are workstation-specific short-request results, not a universal ranking; no desktop frametime or energy measurement.
+
+Next: physical PCI admission hardening (PR #27), then guarded mixed-engine dispatch and separate desktop responsiveness validation. The PR #21 second requests measured 88.89 CUDA and 133.71 Vulkan decode tokens/s; different output lengths and few samples, not a definitive benchmark. Cloud execution, agents, multimodal workflows, GUI, remote access and production deployment remain future work.
 
 ## 1.3 Development phases
 
@@ -153,7 +155,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 03 — Local AI execution
 
-**Status:** Ollama public execution validated; internal llama.cpp CUDA/Vulkan validated via native Unix sockets; supervised lifecycle validated; managed catalog validated, explicit sequential API integration validated on both reference GPUs; persistent CUDA cache validated on reference RTX 2060; matched benchmark runner under validation; mixed-engine automatic routing/concurrency and broader CPU/runtime compatibility pending.
+**Status:** Ollama public execution validated; internal llama.cpp CUDA/Vulkan validated via native Unix sockets; supervised lifecycle validated; managed catalog validated, explicit sequential API integration validated on both reference GPUs; persistent CUDA cache validated on reference RTX 2060; matched benchmark runner reference-validated; physical PCI admission hardened; mixed-engine automatic routing/concurrency and broader CPU/runtime compatibility pending.
 
 **Objective:** Establish the first supported local inference path and a consistent way to identify usable execution backends.
 
@@ -173,7 +175,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 04 — Intelligent resource management and desktop protection
 
-**Status:** In progress — priority scheduling, resource telemetry, adaptive protection and experimental concurrent admission delivered; resident lifecycle, matched benchmarks and desktop validation remain.
+**Status:** In progress — priority scheduling, resource telemetry, adaptive protection and experimental concurrent admission delivered; resident lifecycle, mixed-engine dispatch and desktop validation remain.
 
 **Objective:** Protect interactive workstation use while managing AI workloads according to available resources and workload priority.
 
@@ -437,9 +439,11 @@ O status de uma fase se aplica somente ao escopo descrito nela. A validação in
 | API gerenciada explícita | [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579): 194 testes, CUDA sequencial 97,676 s e Vulkan 11,335 s de ponta a ponta com guard, escalonador e limpeza reais |
 | Investigação do cache CUDA | [Experimento](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7297345734): ciclo de vida isolado referência 100,031 s, cache frio 97,659 s, reutilizado 9,481 s; implementação integrada validada no [PR #25](https://github.com/MarceloG0m3s/OpenHybridAI/pull/25#issuecomment-7298859210): frio 96,278 s, aquecido 11,497 s |
 
-Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #24 aprovou 210 testes em Python 3.11–3.13; testes locais reportados como OK.
+Teste de referência com duas GPUs: duas inferências independentes HTTP 200, pico de duas reservas, utilização amostral de 96% NVIDIA e 97% AMD com ambas as reservas ativas, total de 13,70 s, RAM disponível mínima de 7419 MiB, temperaturas máximas dos núcleos de 61,03 °C / 58 °C. Isso demonstra execução concorrente experimental nesta estação, não ganho comparável de desempenho, estabilidade prolongada, VRAM compartilhada, proteção de frametime do desktop ou compatibilidade universal. O modo paralelo permanece desativado por padrão. Após o teste, a configuração retornou ao modo sequencial. O CI até o PR #26 aprovou 228 testes em Python 3.11–3.13; testes locais reportados como OK.
 
-Próximos passos: validar o executor de benchmark comparável de quatro runtimes (PR #26), depois testar separadamente responsividade do desktop e admissão heterogênea experimental. As segundas solicitações do PR #21 mediram 88,89 CUDA e 133,71 Vulkan tokens/s de geração; saídas de comprimentos diferentes e poucas amostras, não um benchmark definitivo. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
+Benchmark de referência concluído ([PR #26](https://github.com/MarceloG0m3s/OpenHybridAI/pull/26#issuecomment-7300725987)): 12 aquecimentos e 12 solicitações medidas, pesos GGUF idênticos verificados, três prompts comparáveis por runtime, modelos descarregados e caches aquecidos. Mediana de latência da API / tokens gerados por segundo: Ollama CUDA 5,584 s / 91,49, Ollama ROCm 2,915 s / 116,31, llama.cpp CUDA 8,607 s / 91,51, llama.cpp Vulkan 6,619 s / 136,64. Inventários vazios e configuração preservada após limpeza. Resultados de solicitações curtas nesta estação, não ranking universal; sem medição de frametime ou energia.
+
+Próximos passos: reforço da admissão por PCI físico (PR #27), depois despacho multimotor protegido e validação separada da responsividade do desktop. As segundas solicitações do PR #21 mediram 88,89 CUDA e 133,71 Vulkan tokens/s de geração; saídas de comprimentos diferentes e poucas amostras, não um benchmark definitivo. Execução em nuvem, agentes, workflows multimodais, GUI, acesso remoto e implantação em produção continuam futuros.
 
 ## 2.3 Fases de desenvolvimento
 
@@ -513,7 +517,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 03 — Execução local de IA
 
-**Status:** Execução pública Ollama validada; llama.cpp interno CUDA/Vulkan validado via socket Unix nativo; ciclo de vida supervisionado validado; catálogo gerenciado validado, integração sequencial explícita pela API validada nas duas GPUs de referência; cache CUDA persistente validado na RTX 2060 de referência; executor de benchmark em validação; roteamento automático/concorrência multimotor e compatibilidade ampliada com CPU/runtimes pendentes.
+**Status:** Execução pública Ollama validada; llama.cpp interno CUDA/Vulkan validado via socket Unix nativo; ciclo de vida supervisionado validado; catálogo gerenciado validado, integração sequencial explícita pela API validada nas duas GPUs de referência; cache CUDA persistente validado na RTX 2060 de referência; executor de benchmark validado na referência; admissão por PCI físico reforçada; roteamento automático/concorrência multimotor e compatibilidade ampliada com CPU/runtimes pendentes.
 
 **Objetivo:** Estabelecer o primeiro caminho suportado de inferência local e uma forma consistente de identificar backends de execução utilizáveis.
 
@@ -533,7 +537,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 04 — Gerenciamento inteligente de recursos e proteção do desktop
 
-**Status:** Em andamento — prioridades, telemetria, proteção adaptativa e admissão concorrente experimental entregues; ciclo de vida de modelos, benchmarks comparáveis e validação do desktop pendentes.
+**Status:** Em andamento — prioridades, telemetria, proteção adaptativa e admissão concorrente experimental entregues; ciclo de vida de modelos, despacho multimotor e validação do desktop pendentes.
 
 **Objetivo:** Proteger o uso interativo da estação de trabalho enquanto as tarefas de IA são gerenciadas conforme os recursos disponíveis e suas prioridades.
 
