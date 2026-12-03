@@ -412,11 +412,12 @@ def make_server(port=8765):
                 def before_send():
                     nonlocal dispatch_committed
                     paths.require_ready()
-                    if managed is not None:
-                        managed.require_ollama_clear(name)
-                    reasons = manager.commit_decision(
-                        observed_at, epoch,
-                        (lambda: admission.authorize_dispatch(slot, observed_at)) if parallel else None)
+                    def commit():
+                        return manager.commit_decision(
+                            observed_at, epoch,
+                            (lambda: admission.authorize_dispatch(slot, observed_at)) if parallel else None)
+                    reasons = (managed.require_ollama_clear(name, authorize=commit)
+                               if managed is not None else commit())
                     if reasons:
                         raise DispatchRefused(reasons)
                     dispatch_committed = True
