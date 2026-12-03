@@ -70,12 +70,20 @@ def make_server(port=8765):
                        guard=lambda: paths.require_ready("state"))
 
     parallel = config["concurrency"]["enabled"]
-    admission = ResourceAdmission(config) if parallel else InferenceAdmission()
     managed_enabled = config["managed_execution"]["enabled"]
-    manager = AdaptiveResourceManager(
-        guard_configuration(config) if managed_enabled else config,
-        lambda: collect_resources())
-    managed = ManagedDispatch(config, paths, manager, store) if managed_enabled else None
+    mixed = config["managed_execution"]["mixed_concurrency"]
+    guard_view = guard_configuration(config) if managed_enabled else config
+    admission_config = {**guard_view, "concurrency": {
+        **config["concurrency"], "runtime_budgets": {
+            **config["concurrency"]["runtime_budgets"],
+            **config["managed_execution"]["startup_budgets"]}}} if mixed else config
+    admission = (ResourceAdmission(admission_config,
+                                   managed_names=config["managed_runtimes"] if mixed else ())
+                 if parallel else InferenceAdmission())
+    manager = AdaptiveResourceManager(guard_view, lambda: collect_resources())
+    managed = (ManagedDispatch(config, paths, manager, store,
+                               admission=admission if mixed else None)
+               if managed_enabled else None)
 
     def client(name=None):
         _, settings = select_runtime(config, name)
@@ -185,7 +193,10 @@ def make_server(port=8765):
                 snapshot = admission.snapshot()
                 if managed is not None:
                     snapshot["managed_execution_enabled"] = True
-                    snapshot["execution_state_uncertain"] = managed.uncertain.is_set()
+                    snapshot["execution_state_uncertain"] = (managed.uncertain.is_set()
+                                                             or snapshot.get("execution_state_uncertain", False))
+                    if mixed:
+                        snapshot["mixed_concurrency_enabled"] = True
                 self._send_json(200, snapshot)
             elif route == "/v1/desktop-guard":
                 self._send_json(200, manager.status())
@@ -292,7 +303,8 @@ def make_server(port=8765):
                 paths.require_ready()
                 if managed is not None:
                     try:
-                        managed.require_clear()
+                        if not mixed:
+                            managed.require_clear()
                         if is_managed:
                             metrics = {}
                             if include_metrics:
@@ -316,7 +328,8 @@ def make_server(port=8765):
                         store.record_event("inference", "failed", details={
                             "provider": "local", "runtime": name, "priority": priority})
                         self._send_json(503, {"error": "Managed inference failed.",
-                                              "execution_state_uncertain": managed.uncertain.is_set()})
+                                              "execution_state_uncertain": (managed.uncertain.is_set()
+                                                  or (parallel and admission.snapshot()["execution_state_uncertain"]))})
                         return
                 if auto:
                     try:
@@ -400,7 +413,7 @@ def make_server(port=8765):
                     nonlocal dispatch_committed
                     paths.require_ready()
                     if managed is not None:
-                        managed.require_clear()
+                        managed.require_ollama_clear(name)
                     reasons = manager.commit_decision(
                         observed_at, epoch,
                         (lambda: admission.authorize_dispatch(slot, observed_at)) if parallel else None)
@@ -420,7 +433,7 @@ def make_server(port=8765):
                     self._send_json(503, {"error": str(exc), "reasons": exc.reasons})
                     return
                 except (RuntimeAdapterError, ValueError) as exc:
-                    if managed is not None and dispatch_committed:
+                    if managed is not None and not mixed and dispatch_committed:
                         managed.uncertain.set()
                     if parallel and dispatch_committed:
                         # A failure after authorization does not prove generation stopped.
@@ -429,7 +442,7 @@ def make_server(port=8765):
                     self._send_json(503, {"error": str(exc)})
                     return
                 except BaseException:
-                    if managed is not None and dispatch_committed:
+                    if managed is not None and not mixed and dispatch_committed:
                         managed.uncertain.set()
                     if parallel and dispatch_committed:
                         admission.mark_uncertain()
