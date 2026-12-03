@@ -1,4 +1,4 @@
-"""Experimental explicit managed inference under the API's sequential admission.
+"""Experimental explicit managed inference under guarded API admission.
 
 This is an advisory, trusted single-process boundary, not a GPU lease or a
 cross-process lock. External clients must not submit work to the backends.
@@ -69,13 +69,16 @@ def guard_configuration(config):
 
 
 class ManagedDispatch:
-    def __init__(self, config, paths, guard, store):
+    def __init__(self, config, paths, guard, store, *, admission=None):
         self.config = config
         self.paths = paths
         self.guard = guard
         self.store = store
         self.uncertain = threading.Event()
         self.failed_manager = None
+        self.admission = admission
+        self._transition = threading.Lock()
+        self._ready = None
 
     def require_clear(self, expected=None):
         if self.uncertain.is_set():
@@ -86,17 +89,39 @@ class ManagedDispatch:
         if names != ([] if expected is None else [expected]):
             raise DispatchRefused(["managed_container_conflict"])
 
-    def _ollama_empty(self):
-        # Conservative: require all configured Ollama inventories empty,
-        # even when a configured endpoint is mapped to another GPU.
-        for settings in self.config["runtimes"].values():
+    def require_ollama_clear(self, name):
+        """Refuse during lifecycle transitions; allow only a known opposite GPU."""
+        if self.admission is None:
+            self.require_clear()
+            return
+        if not self._transition.acquire(blocking=False):
+            raise DispatchRefused(["managed_transition_active"])
+        try:
+            expected = None
+            if self._ready is not None:
+                managed_name, expected = self._ready
+                if (self.config["routing"]["gpu_pci_addresses"].get(name)
+                        == self.config["managed_runtimes"][managed_name]["gpu_pci_address"]):
+                    raise DispatchRefused(["managed_gpu_conflict"])
+            self.require_clear(expected)
+        finally:
+            self._transition.release()
+
+    def _ollama_empty(self, name):
+        # Sequential mode retains the all-endpoint empty requirement. In mixed
+        # mode only the same mapped GPU must be empty; all inventories must
+        # still be complete. Operator must verify actual Ollama placement.
+        target = self.config["managed_runtimes"][name]["gpu_pci_address"]
+        for runtime, settings in self.config["runtimes"].items():
             try:
                 report = create_runtime(**settings).residency()
             except (RuntimeAdapterError, ValueError) as exc:
                 raise DispatchRefused(["ollama_residency_unknown"]) from exc
-            if (report.get("state") != "available"
-                    or report.get("reported_model_count") != 0
-                    or report.get("omitted_model_count") != 0
+            if report.get("state") != "available" or report.get("omitted_model_count") != 0:
+                raise DispatchRefused(["ollama_residency_not_empty"])
+            if self.admission is not None and self.config["routing"]["gpu_pci_addresses"][runtime] != target:
+                continue
+            if (report.get("reported_model_count") != 0
                     or report.get("models") != []
                     or report.get("total_reported_vram_bytes") != 0):
                 raise DispatchRefused(["ollama_residency_not_empty"])
@@ -105,7 +130,7 @@ class ManagedDispatch:
         self.paths.require_ready()
         self.require_clear(expected)
         verify_device(self.config["managed_runtimes"][name])
-        self._ollama_empty()
+        self._ollama_empty(name)
         reasons, audit = self.guard.check(name, priority)
         observed_at = audit.pop("fresh_started_monotonic", None)
         epoch = audit.pop("observation_epoch", None)
@@ -131,12 +156,26 @@ class ManagedDispatch:
         if reasons:
             raise DispatchRefused(reasons)
         self.paths.require_ready()
-        reasons = self.guard.commit_decision(observed_at, epoch)
+        if self.admission is None:
+            reasons = self.guard.commit_decision(observed_at, epoch)
+        elif phase == "startup" and expected is None:
+            reasons = self.guard.decision_reasons(observed_at, epoch)
+            if reasons:
+                raise DispatchRefused(reasons)
+            reasons, reservation = self.admission.reserve(
+                name, name, audit.get("fresh_metrics", {}), observed_at=observed_at)
+            self.store.record_event("resource_reservation", "declined" if reasons else "reserved",
+                                    details={**reservation, "priority": priority})
+        else:
+            authorize = (lambda: self.admission.authorize_startup(
+                name, audit.get("fresh_metrics", {}), observed_at)) if phase == "startup" else (
+                lambda: self.admission.authorize_dispatch(name, observed_at))
+            reasons = self.guard.commit_decision(observed_at, epoch, authorize)
         if reasons:
             raise DispatchRefused(reasons)
 
     def run(self, name, model, prompt, priority, *, include_metrics=False):
-        """Called only while holding the API's exclusive sequential slot."""
+        """Called with exclusive GPU admission and at most one managed lane."""
         settings = self.config["managed_runtimes"][name]
         if model != settings["model_alias"] or not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Invalid managed model or prompt.")
@@ -147,30 +186,38 @@ class ManagedDispatch:
             raise DispatchRefused(["managed_runtime_directory_unavailable"])
         # Early check before creating anything, then fresh checks at the
         # actual startup and generation callbacks.
-        self._authorize(name, priority, "startup", None)
-        manager = create_managed_runtime(self.config, name, self.paths, runtime_dir=root)
-        started = time.monotonic()
+        manager = None
         try:
-            manager.start(before_start=lambda: self._authorize(
-                name, priority, "startup", manager.container_name))
+            with self._transition:
+                self._authorize(name, priority, "startup", None)
+                manager = create_managed_runtime(self.config, name, self.paths, runtime_dir=root)
+                started = time.monotonic()
+                manager.start(before_start=lambda: self._authorize(
+                    name, priority, "startup", manager.container_name))
+                self._ready = (name, manager.container_name)
             ready = time.monotonic()
             answer = manager.generate(prompt, before_send=lambda: self._authorize(
                 name, priority, "generation", manager.container_name))
             generated = time.monotonic()
             metrics = getattr(manager, "last_metrics", None)
         finally:
-            try:
-                # Do not retry an incomplete cleanup automatically.
-                if manager.state == "cleanup_failed":
-                    raise RuntimeAdapterError("Managed cleanup incomplete.")
-                manager.stop()
-                if manager.state != "stopped" or manager.container_name is not None:
-                    raise RuntimeAdapterError("Managed cleanup incomplete.")
-                self.require_clear()
-            except BaseException as exc:
-                self.failed_manager = manager
-                self.uncertain.set()
-                raise RuntimeAdapterError("Managed cleanup unconfirmed; execution blocked.") from exc
+            if manager is not None:
+                with self._transition:
+                    self._ready = None
+                    try:
+                        # Do not retry an incomplete cleanup automatically.
+                        if manager.state == "cleanup_failed":
+                            raise RuntimeAdapterError("Managed cleanup incomplete.")
+                        manager.stop()
+                        if manager.state != "stopped" or manager.container_name is not None:
+                            raise RuntimeAdapterError("Managed cleanup incomplete.")
+                        self.require_clear()
+                    except BaseException as exc:
+                        self.failed_manager = manager
+                        self.uncertain.set()
+                        if self.admission is not None:
+                            self.admission.mark_uncertain()
+                        raise RuntimeAdapterError("Managed cleanup unconfirmed; execution blocked.") from exc
         if include_metrics:
             return answer, {"backend": metrics, "managed_startup_ms": (ready - started) * 1000,
                             "managed_generation_ms": (generated - ready) * 1000,
