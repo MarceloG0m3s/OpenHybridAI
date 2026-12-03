@@ -89,11 +89,15 @@ class ManagedDispatch:
         if names != ([] if expected is None else [expected]):
             raise DispatchRefused(["managed_container_conflict"])
 
-    def require_ollama_clear(self, name):
-        """Refuse during lifecycle transitions; allow only a known opposite GPU."""
+    def require_ollama_clear(self, name, *, authorize=None):
+        """Check inventory and commit under the same lifecycle transition lock.
+
+        This is logical authorization, not atomic network transmission.
+        The callback must not re-enter this transition lock.
+        """
         if self.admission is None:
             self.require_clear()
-            return
+            return authorize() if authorize is not None else []
         if not self._transition.acquire(blocking=False):
             raise DispatchRefused(["managed_transition_active"])
         try:
@@ -104,6 +108,7 @@ class ManagedDispatch:
                         == self.config["managed_runtimes"][managed_name]["gpu_pci_address"]):
                     raise DispatchRefused(["managed_gpu_conflict"])
             self.require_clear(expected)
+            return authorize() if authorize is not None else []
         finally:
             self._transition.release()
 
