@@ -50,6 +50,32 @@ class ResourceAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.a = ResourceAdmission(config(), wait_seconds=0.1)
 
+    def test_managed_group_and_startup_budget_recheck(self):
+        cfg = config()
+        cfg["routing"] = {"gpu_pci_addresses": {
+            **MAPPING, "llama-nvidia": MAPPING["nvidia"], "llama-amd": MAPPING["amd"]}}
+        cfg["concurrency"] = {"enabled": True, "runtime_budgets": {
+            **BUDGETS, "llama-nvidia": BUDGETS["nvidia"], "llama-amd": BUDGETS["amd"]}}
+        a = ResourceAdmission(cfg, wait_seconds=0.03,
+                              managed_names=("llama-nvidia", "llama-amd"))
+        self.assertTrue(a.acquire("foreground", "llama-amd"))
+        self.assertFalse(a.acquire("foreground", "amd"))
+        self.assertFalse(a.acquire("foreground", "llama-nvidia"))
+        self.assertTrue(a.acquire("foreground", "nvidia"))
+        self.assertEqual(a.reserve("llama-amd", "llama-amd", metrics(runtime="amd"))[0], [])
+        self.assertEqual(a.reserve("nvidia", "nvidia", metrics())[0], [])
+        initial = a.snapshot()["reservations"]
+        self.assertEqual(a.authorize_startup("llama-amd", metrics(ram=3500, runtime="amd"),
+                                             time.monotonic()), ["reservation_ram_low"])
+        self.assertEqual(a.authorize_startup("llama-amd", metrics(runtime="amd"),
+                                             time.monotonic()), [])
+        self.assertEqual(a.snapshot()["reservations"], initial)
+        self.assertEqual(a.authorize_dispatch("llama-amd", time.monotonic()), [])
+        with self.assertRaises(RuntimeError):
+            a.authorize_startup("llama-amd", metrics(runtime="amd"), time.monotonic())
+        a.release("llama-amd")
+        a.release("nvidia")
+
     def test_physical_gpu_aliases_cannot_overlap(self):
         cfg = config()
         cfg["routing"] = {"gpu_pci_addresses": {**MAPPING, "llama-nvidia": MAPPING["nvidia"]}}
