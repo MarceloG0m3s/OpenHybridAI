@@ -6,6 +6,7 @@ import socket
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch, Mock
 from openhybridai.api import make_server
@@ -14,6 +15,7 @@ from openhybridai.config import load_config
 from openhybridai.managed_dispatch import ManagedDispatch, verify_device, guard_configuration
 from openhybridai.runtime_contract import DispatchRefused, RuntimeAdapterError
 from openhybridai.storage import StoragePaths
+from openhybridai.state import StateStore
 
 MIB = 1024 * 1024
 UUID = "GPU-12345678-abcd-abcd-abcd-123456789abc"
@@ -350,3 +352,180 @@ class ManagedDispatchTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["backend"], self.fake.last_metrics)
         self.assertGreaterEqual(result["metrics"]["managed_cleanup_ms"], 0)
         self.assertEqual(self.fake.state, "stopped")
+
+    def mixed_data(self):
+        return {**self.data, "concurrency": {"enabled": True, "runtime_budgets": {
+            name: {"ram_mib": 3072, "vram_mib": 4096} for name in ("nvidia", "amd")}},
+            "managed_execution": {**self.data["managed_execution"], "mixed_concurrency": True}}
+
+    def start_mixed_api(self):
+        self.config = self.load(self.mixed_data())
+        StateStore(self.paths.state_dir / "openhybridai.sqlite3").record_event(
+            "backend_validation", "completed", details={"backend": "test-key"})
+        self.start_api()
+
+    def mixed_ollama(self, client):
+        client.validation_key = "test-key"
+        client.status.return_value = {"state": "available",
+                                      "authorized_models": ["qwen:4b"],
+                                      "validation_key": "test-key"}
+
+    def test_mixed_opt_in_is_explicit_and_requires_both_modes(self):
+        cfg = self.load(self.mixed_data())
+        self.assertTrue(cfg["managed_execution"]["mixed_concurrency"])
+        self.assertTrue(cfg["concurrency"]["enabled"])
+        self.assertFalse(self.config["managed_execution"]["mixed_concurrency"])
+        for overrides in ({"enabled": False}, {"mixed_concurrency": 1},
+                          {"mixed_concurrency": False}):
+            data = self.mixed_data()
+            data["managed_execution"].update(overrides)
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                self.load(data)
+        data = self.mixed_data()
+        data["concurrency"]["enabled"] = False
+        with self.assertRaises(ValueError):
+            self.load(data)
+
+    def test_mixed_api_opposite_gpu_overlap_and_cleanup(self):
+        self.start_mixed_api()
+        managed_active = threading.Event()
+        ollama_active = threading.Event()
+        release = threading.Event()
+        def managed_generate(prompt, *, before_send):
+            before_send()
+            managed_active.set()
+            if not release.wait(5):
+                raise RuntimeAdapterError("test synchronization timeout")
+            return "managed answer"
+        self.fake.generate = managed_generate
+        def call(name):
+            return self.request(runtime=name, model="qwen:4b", prompt="test")
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            self.mixed_ollama(client)
+            def generate(model, prompt, *, before_send):
+                before_send()
+                ollama_active.set()
+                if not release.wait(5):
+                    raise RuntimeAdapterError("test synchronization timeout")
+                return "ollama answer"
+            client.generate.side_effect = generate
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(call, "llama-amd")
+                try:
+                    self.assertTrue(managed_active.wait(3))
+                    second = pool.submit(call, "nvidia")
+                    self.assertTrue(ollama_active.wait(3))
+                    state = self.request("/v1/scheduler")[1]
+                    self.assertTrue(state["mixed_concurrency_enabled"])
+                    self.assertEqual(state["active"], 2)
+                    self.assertEqual(set(state["active_gpu_pci_addresses"]),
+                                     {"0000:04:00.0", "0000:2d:00.0"})
+                    self.assertEqual(len(state["reservations"]), 2)
+                finally:
+                    release.set()
+                self.assertEqual(first.result()[0], 200)
+                self.assertEqual(second.result()[0], 200)
+        state = self.request("/v1/scheduler")[1]
+        self.assertEqual(state["active"], 0)
+        self.assertFalse(state["execution_state_uncertain"])
+        self.assertEqual(state["reservations"], [])
+        self.assertEqual(self.fake.state, "stopped")
+
+    def test_mixed_same_gpu_residency_refuses_before_start(self):
+        self.start_mixed_api()
+        resident = {**EMPTY, "reported_model_count": 1,
+                    "models": [{"name": "qwen:4b"}], "total_reported_vram_bytes": MIB}
+        self.ollama.return_value.residency.return_value = resident
+        code, body = self.request(runtime="llama-amd", model="qwen:4b", prompt="test")
+        self.assertEqual(code, 503)
+        self.assertIn("ollama_residency_not_empty", body["reasons"])
+        self.factory.assert_not_called()
+        self.assertEqual(self.request("/v1/scheduler")[1]["reservations"], [])
+
+    def test_mixed_opposite_gpu_residency_allowed(self):
+        self.start_mixed_api()
+        resident = {**EMPTY, "reported_model_count": 1,
+                    "models": [{"name": "qwen:4b"}], "total_reported_vram_bytes": MIB}
+        nvidia, amd = Mock(), Mock()
+        nvidia.residency.return_value = resident
+        amd.residency.return_value = EMPTY
+        self.ollama.side_effect = lambda **settings: (
+            nvidia if settings["base_url"].endswith("11434") else amd)
+        code, body = self.request(runtime="llama-amd", model="qwen:4b", prompt="test")
+        self.assertEqual((code, body["response"]), (200, "answer"))
+        self.assertEqual(self.fake.state, "stopped")
+
+    def test_mixed_cleanup_failure_latches_shared_admission(self):
+        self.start_mixed_api()
+        self.fake.fail = "cleanup"
+        self.assertEqual(self.request(runtime="llama-amd", model="qwen:4b", prompt="test")[0], 503)
+        state = self.request("/v1/scheduler")[1]
+        self.assertTrue(state["execution_state_uncertain"])
+        self.assertEqual(state["active"], 0)
+        with patch("openhybridai.api.create_runtime") as factory:
+            code, body = self.request(runtime="nvidia", model="qwen:4b", prompt="test")
+            self.assertEqual(code, 503)
+            self.assertIn("execution_state_uncertain", body["reasons"])
+            factory.assert_not_called()
+
+    def test_mixed_ollama_failure_allows_owned_managed_cleanup(self):
+        self.start_mixed_api()
+        active, release = threading.Event(), threading.Event()
+        def generate(prompt, *, before_send):
+            before_send()
+            active.set()
+            if not release.wait(5):
+                raise RuntimeAdapterError("test synchronization timeout")
+            return "managed answer"
+        self.fake.generate = generate
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            self.mixed_ollama(client)
+            def fail(model, prompt, *, before_send):
+                before_send()
+                raise RuntimeAdapterError("uncertain")
+            client.generate.side_effect = fail
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                first = pool.submit(self.request, runtime="llama-amd", model="qwen:4b", prompt="test")
+                try:
+                    self.assertTrue(active.wait(3))
+                    self.assertEqual(self.request(runtime="nvidia", model="qwen:4b", prompt="test")[0], 503)
+                    self.assertTrue(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
+                finally:
+                    release.set()
+                self.assertEqual(first.result()[0], 200)
+        self.assertEqual(self.fake.state, "stopped")
+        self.assertEqual(self.fake.stops, 1)
+        state = self.request("/v1/scheduler")[1]
+        self.assertTrue(state["execution_state_uncertain"])
+        self.assertEqual(state["active"], 0)
+
+    def test_mixed_startup_transition_refuses_new_ollama_dispatch(self):
+        self.start_mixed_api()
+        active, release = threading.Event(), threading.Event()
+        start = self.fake.start
+        def paused_start(*, before_start):
+            start(before_start=before_start)
+            active.set()
+            if not release.wait(5):
+                raise RuntimeAdapterError("test synchronization timeout")
+        self.fake.start = paused_start
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            self.mixed_ollama(client)
+            def generate(model, prompt, *, before_send):
+                before_send()
+                self.fail("generation should be refused before dispatch")
+            client.generate.side_effect = generate
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                first = pool.submit(self.request, runtime="llama-amd", model="qwen:4b", prompt="test")
+                try:
+                    self.assertTrue(active.wait(3))
+                    code, body = self.request(runtime="nvidia", model="qwen:4b", prompt="test")
+                    self.assertEqual(code, 503)
+                    self.assertIn("managed_transition_active", body["reasons"])
+                finally:
+                    release.set()
+                self.assertEqual(first.result()[0], 200)
+        self.assertFalse(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
