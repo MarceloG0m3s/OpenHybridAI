@@ -501,6 +501,29 @@ class ManagedDispatchTests(unittest.TestCase):
         self.assertTrue(state["execution_state_uncertain"])
         self.assertEqual(state["active"], 0)
 
+    def test_mixed_ollama_authorization_holds_transition_lock(self):
+        self.dispatch.admission = Mock()
+        calls = []
+
+        def authorize():
+            acquired = self.dispatch._transition.acquire(blocking=False)
+            if acquired:
+                self.dispatch._transition.release()
+            self.assertFalse(acquired)
+            calls.append("committed")
+            return []
+
+        self.assertEqual(self.dispatch.require_ollama_clear("nvidia", authorize=authorize), [])
+        self.assertEqual(calls, ["committed"])
+        self.assertTrue(self.dispatch._transition.acquire(blocking=False))
+        try:
+            with self.assertRaises(DispatchRefused) as error:
+                self.dispatch.require_ollama_clear("nvidia", authorize=authorize)
+            self.assertIn("managed_transition_active", error.exception.reasons)
+            self.assertEqual(calls, ["committed"])
+        finally:
+            self.dispatch._transition.release()
+
     def test_mixed_startup_transition_refuses_new_ollama_dispatch(self):
         self.start_mixed_api()
         active, release = threading.Event(), threading.Event()
