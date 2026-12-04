@@ -33,14 +33,27 @@ class BoundedHTTPServer(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         self.slots = threading.BoundedSemaphore(8)
         self.resource_manager = None
+        self.residency_manager = None
         super().__init__(*args, **kwargs)
 
     def server_close(self):
-        try:
-            if self.resource_manager is not None:
-                self.resource_manager.close()
-        finally:
-            super().server_close()
+        if self.residency_manager is not None:
+            # Stop accepting connections and join non-daemon request handlers
+            # before destroying an owned idle manager. Guard remains available.
+            try:
+                super().server_close()
+            finally:
+                try:
+                    self.residency_manager.close()
+                finally:
+                    if self.resource_manager is not None:
+                        self.resource_manager.close()
+        else:
+            try:
+                if self.resource_manager is not None:
+                    self.resource_manager.close()
+            finally:
+                super().server_close()
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -72,13 +85,15 @@ def make_server(port=8765):
     parallel = config["concurrency"]["enabled"]
     managed_enabled = config["managed_execution"]["enabled"]
     mixed = config["managed_execution"]["mixed_concurrency"]
+    residency = bool(config["managed_execution"]["resident_idle_seconds"])
     guard_view = guard_configuration(config) if managed_enabled else config
     admission_config = {**guard_view, "concurrency": {
         **config["concurrency"], "runtime_budgets": {
             **config["concurrency"]["runtime_budgets"],
             **config["managed_execution"]["startup_budgets"]}}} if mixed else config
     admission = (ResourceAdmission(admission_config,
-                                   managed_names=config["managed_runtimes"] if mixed else ())
+                                   managed_names=config["managed_runtimes"] if mixed else (),
+                                   residency_enabled=residency)
                  if parallel else InferenceAdmission())
     manager = AdaptiveResourceManager(guard_view, lambda: collect_resources())
     managed = (ManagedDispatch(config, paths, manager, store,
@@ -197,6 +212,8 @@ def make_server(port=8765):
                                                              or snapshot.get("execution_state_uncertain", False))
                     if mixed:
                         snapshot["mixed_concurrency_enabled"] = True
+                    if residency:
+                        snapshot["managed_resident_idle_seconds"] = managed.idle_seconds
                 self._send_json(200, snapshot)
             elif route == "/v1/desktop-guard":
                 self._send_json(200, manager.status())
@@ -299,6 +316,7 @@ def make_server(port=8765):
                                      else "Local inference queue is full or wait expired.",
                                      **({"reasons": ["execution_state_uncertain"]} if uncertain else {})})
                 return
+            keep_resident = False
             try:
                 paths.require_ready()
                 if managed is not None:
@@ -318,6 +336,7 @@ def make_server(port=8765):
                             self._send_json(200, {"provider": "local", "runtime": name,
                                                   "model": model, "response": answer,
                                                   **({"metrics": metrics} if include_metrics else {})})
+                            keep_resident = True
                             return
                     except DispatchRefused as exc:
                         store.record_event("inference_dispatch", "declined", details={
@@ -460,7 +479,8 @@ def make_server(port=8765):
                                          if include_metrics else {})})
             finally:
                 if parallel:
-                    released = admission.release(slot)
+                    released = (managed.finish_request(slot, keep=keep_resident)
+                                if residency and is_managed else admission.release(slot))
                     if released is not None:
                         try:
                             store.record_event("resource_reservation", "released", details=released)
@@ -472,8 +492,13 @@ def make_server(port=8765):
 
     server = BoundedHTTPServer(("127.0.0.1", port), Handler)
     server.resource_manager = manager
+    if residency:
+        server.residency_manager = managed
+        server.daemon_threads = False
     try:
         manager.start()
+        if residency:
+            managed.start()
     except BaseException:
         server.server_close()
         raise
