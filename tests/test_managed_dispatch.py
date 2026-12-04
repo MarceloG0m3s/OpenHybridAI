@@ -6,6 +6,7 @@ import socket
 import tempfile
 import threading
 import unittest
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch, Mock
@@ -227,6 +228,7 @@ class ManagedDispatchTests(unittest.TestCase):
             port = sock.getsockname()[1]
         with patch("openhybridai.api.StoragePaths.from_environment", return_value=self.paths):
             server = make_server(port)
+        self.server = server
         self.addCleanup(server.server_close)
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
@@ -552,3 +554,159 @@ class ManagedDispatchTests(unittest.TestCase):
                     release.set()
                 self.assertEqual(first.result()[0], 200)
         self.assertFalse(self.request("/v1/scheduler")[1]["execution_state_uncertain"])
+
+    def start_resident_api(self, *, seconds=30, monitor=False):
+        data = self.mixed_data()
+        data["managed_execution"]["resident_idle_seconds"] = seconds
+        self.config = self.load(data)
+        StateStore(self.paths.state_dir / "openhybridai.sqlite3").record_event(
+            "backend_validation", "completed", details={"backend": "test-key"})
+        if not monitor:
+            self.enterContext(patch.object(ManagedDispatch, "start"))
+        self.start_api()
+        return self.server.residency_manager
+
+    def resident_request(self):
+        return self.request(runtime="llama-amd", model="qwen:4b",
+                            prompt="test", include_metrics=True)
+
+    def wait_resident(self, expected=True):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            state = self.request("/v1/scheduler")[1]
+            if state["active"] == 0 and bool(state["resident_runtimes"]) == expected:
+                return state
+            time.sleep(0.01)
+        self.fail("Unexpected residency state: " + str(state))
+
+    def test_resident_opt_in_requires_mixed_and_bounded_integer(self):
+        self.assertEqual(self.config["managed_execution"]["resident_idle_seconds"], 0)
+        for seconds in (True, -1, 31, 2.0, "2"):
+            data = self.mixed_data()
+            data["managed_execution"]["resident_idle_seconds"] = seconds
+            with self.subTest(seconds=seconds), self.assertRaises(ValueError):
+                self.load(data)
+        data = {**self.data, "managed_execution": {
+            **self.data["managed_execution"], "resident_idle_seconds": 5}}
+        with self.assertRaises(ValueError):
+            self.load(data)
+
+    def test_resident_reuses_manager_and_reservation(self):
+        dispatch = self.start_resident_api()
+        status, body = self.resident_request()
+        self.assertEqual(status, 200)
+        self.assertFalse(body["metrics"]["managed_reused"])
+        self.assertIsNone(body["metrics"]["managed_cleanup_ms"])
+        first = self.wait_resident()
+        self.assertEqual(first["resident_gpu_pci_addresses"], ["0000:2d:00.0"])
+        self.assertEqual(first["active_gpu_pci_addresses"], [])
+        self.assertEqual(len(first["reservations"]), 1)
+        self.assertEqual(first["reservations"], first["resident_reservations"])
+        status, body = self.resident_request()
+        self.assertEqual(status, 200)
+        self.assertTrue(body["metrics"]["managed_reused"])
+        self.assertEqual(body["metrics"]["managed_startup_ms"], 0)
+        second = self.wait_resident()
+        self.assertEqual(second["reservations"], first["reservations"])
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 2, 0))
+        dispatch.maintain(force=True)
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual(self.fake.stops, 1)
+
+    def test_resident_expiry_monitor_and_release(self):
+        self.start_resident_api(seconds=1, monitor=True)
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual(self.fake.stops, 1)
+
+    def test_resident_pressure_evicts_idle_only(self):
+        dispatch = self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        with patch.object(dispatch.guard, "check", return_value=(["ram_low"], {})):
+            dispatch.maintain()
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual(self.fake.stops, 1)
+
+    def test_resident_failed_reuse_cleans_and_releases(self):
+        self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        self.fake.fail = "generation"
+        self.assertEqual(self.resident_request()[0], 503)
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual((self.fake.starts, self.fake.stops), (1, 1))
+
+    def test_resident_cleanup_failure_blocks_all_new_work(self):
+        dispatch = self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        self.fake.fail = "cleanup"
+        dispatch.maintain(force=True)
+        state = self.wait_resident(False)
+        self.assertTrue(state["execution_state_uncertain"])
+        self.assertEqual(self.request(runtime="nvidia", model="qwen:4b", prompt="test")[0], 503)
+        self.assertEqual(self.resident_request()[0], 503)
+        dispatch.maintain(force=True)
+        self.assertEqual(self.fake.stops, 1)
+
+    def test_resident_shutdown_removes_owned_container(self):
+        dispatch = self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        dispatch.close()
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual(self.fake.state, "stopped")
+
+    def test_resident_conflicting_queue_triggers_cleanup(self):
+        dispatch = self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            self.mixed_ollama(client)
+            def generate(model, prompt, *, before_send):
+                before_send()
+                return "ollama answer"
+            client.generate.side_effect = generate
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(self.request, runtime="amd", model="qwen:4b", prompt="test")
+                deadline = time.monotonic() + 3
+                try:
+                    while not self.request("/v1/scheduler")[1]["pending"]:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.01)
+                    client.generate.assert_not_called()
+                finally:
+                    dispatch.maintain()
+                self.assertEqual(pending.result()[0], 200)
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+
+    def test_resident_opposite_gpu_still_runs(self):
+        self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        initial = self.wait_resident()["resident_reservations"]
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            self.mixed_ollama(client)
+            def generate(model, prompt, *, before_send):
+                before_send()
+                return "ollama answer"
+            client.generate.side_effect = generate
+            self.assertEqual(self.request(runtime="nvidia", model="qwen:4b", prompt="test")[0], 200)
+        self.assertEqual(self.wait_resident()["resident_reservations"], initial)
+        self.assertEqual(self.fake.stops, 0)
+
+    def test_resident_expired_before_claim_refuses_without_restart(self):
+        dispatch = self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        with dispatch._transition:
+            name, manager, _ = dispatch._resident
+            dispatch._resident = (name, manager, time.monotonic() - 1)
+        code, body = self.resident_request()
+        self.assertEqual(code, 503)
+        self.assertIn("managed_residency_expired", body["reasons"])
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 1, 1))

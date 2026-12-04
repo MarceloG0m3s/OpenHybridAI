@@ -79,6 +79,112 @@ class ManagedDispatch:
         self.admission = admission
         self._transition = threading.Lock()
         self._ready = None
+        self.idle_seconds = config["managed_execution"].get("resident_idle_seconds", 0)
+        self._resident = None
+        self._stop = threading.Event()
+        self._worker = None
+
+    def start(self):
+        if self.idle_seconds:
+            self._worker = threading.Thread(target=self._monitor,
+                                            name="ohai-residency", daemon=True)
+            self._worker.start()
+
+    def close(self):
+        self._stop.set()
+        if self._worker is not None:
+            self._worker.join()
+        self.maintain(force=True)
+
+    def _journal(self, kind, status, details):
+        # Cleanup must not depend on successful persistent audit writes.
+        try:
+            self.store.record_event(kind, status, details=details)
+        except Exception:
+            pass
+
+    def _stop_manager(self, manager):
+        """Called under transition lock, before releasing physical admission."""
+        self._ready = None
+        try:
+            if manager.state == "cleanup_failed":
+                raise RuntimeAdapterError("Managed cleanup incomplete.")
+            manager.stop()
+            if manager.state != "stopped" or manager.container_name is not None:
+                raise RuntimeAdapterError("Managed cleanup incomplete.")
+            self.require_clear()
+        except BaseException as exc:
+            self.failed_manager = manager
+            self.uncertain.set()
+            if self.admission is not None:
+                self.admission.mark_uncertain()
+            raise RuntimeAdapterError("Managed cleanup unconfirmed; execution blocked.") from exc
+
+    def finish_request(self, name, *, keep):
+        """API finally path: park or clean before releasing the request slot."""
+        with self._transition:
+            try:
+                if self._resident is not None and self._resident[0] == name:
+                    _, manager, deadline = self._resident
+                    if (keep and not self._stop.is_set() and time.monotonic() < deadline
+                            and self.admission.park(name)):
+                        self._journal("managed_residency", "retained", {
+                            "runtime": name, "idle_seconds": self.idle_seconds})
+                        return None
+                    self._resident = None
+                    try:
+                        self._stop_manager(manager)
+                    except RuntimeAdapterError:
+                        self._journal("managed_residency", "cleanup_failed", {"runtime": name})
+            except BaseException:
+                self.admission.mark_uncertain()
+                raise
+            return self.admission.release(name)
+
+    def maintain(self, *, force=False):
+        """Expire or evict only idle, owned containers, never running inference."""
+        with self._transition:
+            if self._resident is None:
+                return
+            name, manager, deadline = self._resident
+            idle, waiting, uncertain = self.admission.idle_status(name)
+            if not idle:
+                return
+            reason = ("shutdown" if force else "execution_uncertain" if uncertain
+                      else "expired" if time.monotonic() >= deadline
+                      else "waiting_work" if waiting else None)
+            if reason is None:
+                try:
+                    self.paths.require_ready()
+                    reasons, _ = self.guard.check(name, "background")
+                    if reasons:
+                        reason = "resource_pressure"
+                except Exception:
+                    reason = "telemetry_unavailable"
+            if reason is None or not self.admission.claim_idle(name):
+                return
+            self._resident = None
+            try:
+                self._stop_manager(manager)
+                self._journal("managed_residency", "evicted", {
+                    "runtime": name, "reason": reason})
+            except RuntimeAdapterError:
+                self._journal("managed_residency", "cleanup_failed", {
+                    "runtime": name, "reason": reason})
+            finally:
+                released = self.admission.release(name)
+                if released is not None:
+                    self._journal("resource_reservation", "released", released)
+
+    def _monitor(self):
+        while not self._stop.wait(1):
+            try:
+                self.maintain()
+            except Exception:
+                self.admission.mark_uncertain()
+                self._journal("managed_residency", "monitor_failed", {})
+                self.maintain(force=True)
+                return
 
     def require_clear(self, expected=None):
         if self.uncertain.is_set():
@@ -189,42 +295,47 @@ class ManagedDispatch:
         root = os.environ.get("XDG_RUNTIME_DIR")
         if not root:
             raise DispatchRefused(["managed_runtime_directory_unavailable"])
-        # Early check before creating anything, then fresh checks at the
-        # actual startup and generation callbacks.
         manager = None
+        reused = False
+        retained = False
+        started = time.monotonic()
         try:
             with self._transition:
-                self._authorize(name, priority, "startup", None)
-                manager = create_managed_runtime(self.config, name, self.paths, runtime_dir=root)
-                started = time.monotonic()
-                manager.start(before_start=lambda: self._authorize(
-                    name, priority, "startup", manager.container_name))
-                self._ready = (name, manager.container_name)
+                if self._resident is not None:
+                    resident_name, manager, deadline = self._resident
+                    if resident_name != name:
+                        manager = None
+                        raise DispatchRefused(["managed_gpu_conflict"])
+                    self._resident = None
+                    if time.monotonic() >= deadline:
+                        raise DispatchRefused(["managed_residency_expired"])
+                    reused = True
+                else:
+                    self._authorize(name, priority, "startup", None)
+                    manager = create_managed_runtime(self.config, name, self.paths, runtime_dir=root)
+                    started = time.monotonic()
+                    manager.start(before_start=lambda: self._authorize(
+                        name, priority, "startup", manager.container_name))
+                    self._ready = (name, manager.container_name)
             ready = time.monotonic()
             answer = manager.generate(prompt, before_send=lambda: self._authorize(
                 name, priority, "generation", manager.container_name))
             generated = time.monotonic()
             metrics = getattr(manager, "last_metrics", None)
-        finally:
-            if manager is not None:
+            if self.idle_seconds:
                 with self._transition:
-                    self._ready = None
-                    try:
-                        # Do not retry an incomplete cleanup automatically.
-                        if manager.state == "cleanup_failed":
-                            raise RuntimeAdapterError("Managed cleanup incomplete.")
-                        manager.stop()
-                        if manager.state != "stopped" or manager.container_name is not None:
-                            raise RuntimeAdapterError("Managed cleanup incomplete.")
-                        self.require_clear()
-                    except BaseException as exc:
-                        self.failed_manager = manager
-                        self.uncertain.set()
-                        if self.admission is not None:
-                            self.admission.mark_uncertain()
-                        raise RuntimeAdapterError("Managed cleanup unconfirmed; execution blocked.") from exc
+                    self._resident = (name, manager, generated + self.idle_seconds)
+                    retained = True
+                    if reused:
+                        self._journal("managed_residency", "reused", {"runtime": name})
+        finally:
+            if manager is not None and not retained:
+                with self._transition:
+                    self._stop_manager(manager)
         if include_metrics:
-            return answer, {"backend": metrics, "managed_startup_ms": (ready - started) * 1000,
+            return answer, {"backend": metrics,
+                            "managed_startup_ms": 0 if reused else (ready - started) * 1000,
                             "managed_generation_ms": (generated - ready) * 1000,
-                            "managed_cleanup_ms": (time.monotonic() - generated) * 1000}
+                            "managed_cleanup_ms": None if retained else (time.monotonic() - generated) * 1000,
+                            **({"managed_reused": reused} if self.idle_seconds else {})}
         return answer

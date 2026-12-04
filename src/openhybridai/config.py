@@ -145,11 +145,16 @@ def _normalize_managed(config, storage):
 
 def _normalize_managed_execution(config):
     section = config.get("managed_execution", {})
-    if not isinstance(section, dict) or set(section) - {"enabled", "startup_budgets", "mixed_concurrency"}:
+    if not isinstance(section, dict) or set(section) - {"enabled", "startup_budgets", "mixed_concurrency", "resident_idle_seconds"}:
         raise ValueError("Invalid managed_execution configuration.")
     enabled = section.get("enabled", False)
     budgets = section.get("startup_budgets", {})
     mixed = section.get("mixed_concurrency", False)
+    idle_seconds = section.get("resident_idle_seconds", 0)
+    if type(idle_seconds) is not int or not 0 <= idle_seconds <= 30:
+        raise ValueError("Managed idle retention must be an integer from 0 to 30 seconds.")
+    if idle_seconds and not (enabled is True and mixed is True):
+        raise ValueError("Managed residency requires explicit mixed concurrency.")
     if type(enabled) is not bool or type(mixed) is not bool or not isinstance(budgets, dict):
         raise ValueError("Invalid managed execution settings.")
     for name, budget in budgets.items():
@@ -173,6 +178,7 @@ def _normalize_managed_execution(config):
                                    for s in config["managed_runtimes"].values()):
             raise ValueError("Mixed concurrency requires two mapped Ollama GPUs and managed alternatives on them.")
     config["managed_execution"] = {"enabled": enabled, "mixed_concurrency": mixed,
+                                   "resident_idle_seconds": idle_seconds,
                                    "startup_budgets": {name: dict(b) for name, b in budgets.items()}}
     return config
 

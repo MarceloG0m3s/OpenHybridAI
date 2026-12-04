@@ -44,7 +44,7 @@ class ResourceAdmission:
     are advisory accounting, never OS or GPU allocations.
     """
 
-    def __init__(self, config, max_pending=4, wait_seconds=30, *, managed_names=()):
+    def __init__(self, config, max_pending=4, wait_seconds=30, *, managed_names=(), residency_enabled=False):
         if max_pending < 2 or not 0 < wait_seconds <= 60:
             raise ValueError("Invalid admission limits.")
         self.budgets = {name: dict(budget) for name, budget in
@@ -70,14 +70,24 @@ class ResourceAdmission:
         self._sequence = 0
         self._uncertain = False
         self._dispatching = set()
+        self.residency_enabled = residency_enabled
+        self._idle = set()
 
     def _eligible(self, slot):
+        if slot in self._idle:
+            return not self._uncertain
         return (not self._uncertain and len(self._active) < 2
                 and slot not in self._active and None not in self._active
                 and (slot not in self.managed_names or not self.managed_names.intersection(self._active))
                 and (not self._active if slot is None else
                      all(self.gpu_pci_addresses[active] != self.gpu_pci_addresses[slot]
                          for active in self._active)))
+
+    def _activate(self, slot):
+        if slot in self._idle:
+            self._idle.remove(slot)
+        else:
+            self._active[slot] = None
 
     def acquire(self, priority, slot):
         if not valid_priority(priority) or (slot is not None and slot not in self.budgets):
@@ -86,7 +96,7 @@ class ResourceAdmission:
             if self._uncertain:
                 return False
             if not self._queue and self._eligible(slot):
-                self._active[slot] = None
+                self._activate(slot)
                 return True
             limit = self.max_pending if priority == "foreground" else self.max_pending - 1
             if len(self._queue) >= limit:
@@ -101,7 +111,7 @@ class ResourceAdmission:
                     if remaining <= 0:
                         return False
                     if min(self._queue) == ticket and self._eligible(slot):
-                        self._active[slot] = None
+                        self._activate(slot)
                         return True
                     self._condition.wait(remaining)
                 return False
@@ -186,25 +196,59 @@ class ResourceAdmission:
             self._uncertain = True
             self._condition.notify_all()
 
+    def park(self, slot):
+        """Transfer a successful managed request to idle without releasing PCI or RAM."""
+        with self._condition:
+            if (not self.residency_enabled or slot not in self.managed_names
+                    or slot in self._idle or self._active.get(slot) is None
+                    or slot not in self._dispatching):
+                raise RuntimeError("Invalid resident reservation lifecycle.")
+            if self._uncertain:
+                return False
+            self._dispatching.remove(slot)
+            self._idle.add(slot)
+            self._condition.notify_all()
+            return True
+
+    def idle_status(self, slot):
+        with self._condition:
+            return (slot in self._idle,
+                    bool(self._queue and min(self._queue)[3] != slot),
+                    self._uncertain)
+
+    def claim_idle(self, slot):
+        """Exclusive cleanup claim; never take an active request's reservation."""
+        with self._condition:
+            if slot not in self._idle:
+                return False
+            self._idle.remove(slot)
+            return True
+
     def release(self, slot):
         with self._condition:
             if slot not in self._active:
                 raise RuntimeError("No active admission for runtime.")
             reservation = self._active.pop(slot)
             self._dispatching.discard(slot)
+            self._idle.discard(slot)
             self._condition.notify_all()
             return reservation
 
     def snapshot(self):
         with self._condition:
-            return {"active": len(self._active), "pending": len(self._queue),
+            result = {"active": len(self._active) - len(self._idle), "pending": len(self._queue),
                     "max_active": 2, "max_pending": self.max_pending,
                     "wait_seconds": self.wait_seconds, "parallel_enabled": True,
                     "execution_state_uncertain": self._uncertain,
-                    "active_runtimes": sorted(s for s in self._active if s is not None),
+                    "active_runtimes": sorted(s for s in self._active if s is not None and s not in self._idle),
                     "active_gpu_pci_addresses": sorted({
                         self.gpu_pci_addresses[slot] if slot is not None else reservation["gpu_pci_address"]
                         for slot, reservation in self._active.items()
-                        if slot is not None or reservation is not None}),
+                        if slot not in self._idle and (slot is not None or reservation is not None)}),
                     "auto_exclusive_active": None in self._active,
                     "reservations": [dict(b) for b in self._active.values() if b is not None]}
+            if self.residency_enabled:
+                result["resident_runtimes"] = sorted(self._idle)
+                result["resident_gpu_pci_addresses"] = sorted(self.gpu_pci_addresses[s] for s in self._idle)
+                result["resident_reservations"] = [dict(self._active[s]) for s in sorted(self._idle)]
+            return result
