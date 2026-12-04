@@ -44,7 +44,7 @@ class ResourceAdmission:
     are advisory accounting, never OS or GPU allocations.
     """
 
-    def __init__(self, config, max_pending=4, wait_seconds=30):
+    def __init__(self, config, max_pending=4, wait_seconds=30, *, managed_names=()):
         if max_pending < 2 or not 0 < wait_seconds <= 60:
             raise ValueError("Invalid admission limits.")
         self.budgets = {name: dict(budget) for name, budget in
@@ -58,6 +58,9 @@ class ResourceAdmission:
         # Internal admission can account for alternate names on the same GPU.
         # Public Ollama configuration still requires distinct mappings.
         self.gpu_pci_addresses = dict(mapping)
+        self.managed_names = frozenset(managed_names)
+        if not self.managed_names <= set(self.budgets):
+            raise ValueError("Unknown managed admission group.")
         self.guard = config["desktop_guard"]
         self.max_pending = max_pending
         self.wait_seconds = wait_seconds
@@ -71,6 +74,7 @@ class ResourceAdmission:
     def _eligible(self, slot):
         return (not self._uncertain and len(self._active) < 2
                 and slot not in self._active and None not in self._active
+                and (slot not in self.managed_names or not self.managed_names.intersection(self._active))
                 and (not self._active if slot is None else
                      all(self.gpu_pci_addresses[active] != self.gpu_pci_addresses[slot]
                          for active in self._active)))
@@ -105,15 +109,17 @@ class ResourceAdmission:
                 self._queue.remove(ticket)
                 self._condition.notify_all()
 
-    def reserve(self, slot, runtime, metrics, *, observed_at=None):
+    def reserve(self, slot, runtime, metrics, *, observed_at=None, recheck=False):
         """Atomically account for declared budgets against fresh guard readings."""
         with self._condition:
-            if slot not in self._active or self._active[slot] is not None:
+            if (slot not in self._active
+                    or (self._active[slot] is not None) != recheck
+                    or (recheck and (slot not in self.managed_names or slot in self._dispatching))):
                 raise RuntimeError("Invalid reservation lifecycle.")
             if runtime not in self.budgets or (slot is not None and runtime != slot):
                 raise ValueError("Reservation runtime does not match admission.")
             budget = self.budgets[runtime]
-            ram = sum(b["ram_mib"] for b in self._active.values() if b is not None)
+            ram = sum(b["ram_mib"] for s, b in self._active.items() if s != slot and b is not None)
             needed_ram = self.guard["min_available_ram_mib"] + ram + budget["ram_mib"]
             needed_vram = self.guard["min_free_vram_mib"] + budget["vram_mib"]
             memory = metrics.get("memory", {})
@@ -146,12 +152,18 @@ class ResourceAdmission:
                      "free_vram_bytes": vram_total - used
                      if _valid(vram_total, 1) and _valid(used, 0, vram_total) else None,
                      "reasons": reasons}
-            if not reasons:
+            if not reasons and recheck:
+                audit["reservation_id"] = self._active[slot]["reservation_id"]
+            elif not reasons:
                 reservation_id = uuid.uuid4().hex
                 audit["reservation_id"] = reservation_id
                 self._active[slot] = {"runtime": runtime, "gpu_pci_address": self.gpu_pci_addresses[runtime],
                                       **budget, "reservation_id": reservation_id}
             return reasons, audit
+
+    def authorize_startup(self, slot, metrics, observed_at):
+        """Recheck the existing reservation and aggregate headroom at startup commit."""
+        return self.reserve(slot, slot, metrics, observed_at=observed_at, recheck=True)[0]
 
     def authorize_dispatch(self, slot, observed_at):
         """Commit dispatch under the same lock as the uncertainty latch.

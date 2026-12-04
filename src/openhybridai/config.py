@@ -145,11 +145,12 @@ def _normalize_managed(config, storage):
 
 def _normalize_managed_execution(config):
     section = config.get("managed_execution", {})
-    if not isinstance(section, dict) or set(section) - {"enabled", "startup_budgets"}:
+    if not isinstance(section, dict) or set(section) - {"enabled", "startup_budgets", "mixed_concurrency"}:
         raise ValueError("Invalid managed_execution configuration.")
     enabled = section.get("enabled", False)
     budgets = section.get("startup_budgets", {})
-    if type(enabled) is not bool or not isinstance(budgets, dict):
+    mixed = section.get("mixed_concurrency", False)
+    if type(enabled) is not bool or type(mixed) is not bool or not isinstance(budgets, dict):
         raise ValueError("Invalid managed execution settings.")
     for name, budget in budgets.items():
         if (name not in config["managed_runtimes"] or not isinstance(budget, dict)
@@ -160,11 +161,18 @@ def _normalize_managed_execution(config):
     if enabled:
         guard = config["desktop_guard"]
         if (not guard["enabled"] or not guard["adaptive_enabled"]
-                or config["concurrency"]["enabled"]
+                or config["concurrency"]["enabled"] != mixed
                 or not config["managed_runtimes"]
                 or set(budgets) != set(config["managed_runtimes"])):
-            raise ValueError("Managed execution requires adaptive Desktop Guard, sequential admission and all startup budgets.")
-    config["managed_execution"] = {"enabled": enabled,
+            raise ValueError("Managed execution requires adaptive Desktop Guard, matching admission mode and all startup budgets.")
+    if mixed and (not enabled or not config["concurrency"]["enabled"]):
+        raise ValueError("Mixed concurrency requires both managed and parallel execution enabled.")
+    if mixed:
+        mapped = set(config["routing"]["gpu_pci_addresses"].values())
+        if len(mapped) != 2 or any(s["gpu_pci_address"] not in mapped
+                                   for s in config["managed_runtimes"].values()):
+            raise ValueError("Mixed concurrency requires two mapped Ollama GPUs and managed alternatives on them.")
+    config["managed_execution"] = {"enabled": enabled, "mixed_concurrency": mixed,
                                    "startup_budgets": {name: dict(b) for name, b in budgets.items()}}
     return config
 
