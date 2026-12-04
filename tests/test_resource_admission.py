@@ -50,6 +50,33 @@ class ResourceAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.a = ResourceAdmission(config(), wait_seconds=0.1)
 
+    def test_idle_reservation_counts_ram_and_excludes_same_pci(self):
+        cfg = config()
+        cfg["routing"] = {"gpu_pci_addresses": {**MAPPING, "llama-amd": MAPPING["amd"]}}
+        cfg["concurrency"] = {"enabled": True, "runtime_budgets": {
+            **BUDGETS, "llama-amd": BUDGETS["amd"]}}
+        a = ResourceAdmission(cfg, wait_seconds=0.03,
+                              managed_names=("llama-amd",), residency_enabled=True)
+        self.assertTrue(a.acquire("foreground", "llama-amd"))
+        self.assertEqual(a.reserve("llama-amd", "llama-amd", metrics(runtime="amd"))[0], [])
+        self.assertEqual(a.authorize_dispatch("llama-amd", time.monotonic()), [])
+        reservation = a.snapshot()["reservations"][0]
+        self.assertTrue(a.park("llama-amd"))
+        self.assertFalse(a.acquire("foreground", "amd"))
+        self.assertFalse(a.acquire("foreground", None))
+        self.assertTrue(a.acquire("foreground", "nvidia"))
+        self.assertEqual(a.reserve("nvidia", "nvidia", metrics(ram=3500))[0],
+                         ["reservation_ram_low"])
+        self.assertEqual(a.reserve("nvidia", "nvidia", metrics())[0], [])
+        self.assertTrue(a.acquire("foreground", "llama-amd"))
+        self.assertFalse(a.claim_idle("llama-amd"))
+        self.assertEqual(a.authorize_dispatch("llama-amd", time.monotonic()), [])
+        self.assertTrue(a.park("llama-amd"))
+        self.assertEqual(a.snapshot()["resident_reservations"], [reservation])
+        self.assertTrue(a.claim_idle("llama-amd"))
+        self.assertEqual(a.release("llama-amd"), reservation)
+        a.release("nvidia")
+
     def test_managed_group_and_startup_budget_recheck(self):
         cfg = config()
         cfg["routing"] = {"gpu_pci_addresses": {
