@@ -72,8 +72,13 @@ class ResourceAdmission:
         self._dispatching = set()
         self.residency_enabled = residency_enabled
         self._idle = set()
+        self._selected_auto = None
 
-    def _eligible(self, slot):
+    def _eligible(self, slot, exclusive=False):
+        if self._uncertain or self._selected_auto is not None:
+            return False
+        if exclusive and self._active and set(self._active) != ({slot} if slot in self._idle else set()):
+            return False
         if slot in self._idle:
             return not self._uncertain
         return (not self._uncertain and len(self._active) < 2
@@ -83,25 +88,28 @@ class ResourceAdmission:
                      all(self.gpu_pci_addresses[active] != self.gpu_pci_addresses[slot]
                          for active in self._active)))
 
-    def _activate(self, slot):
+    def _activate(self, slot, exclusive=False):
+        if exclusive:
+            self._selected_auto = slot
         if slot in self._idle:
             self._idle.remove(slot)
         else:
             self._active[slot] = None
 
-    def acquire(self, priority, slot):
-        if not valid_priority(priority) or (slot is not None and slot not in self.budgets):
+    def acquire(self, priority, slot, *, exclusive=False):
+        if (not valid_priority(priority) or (slot is not None and slot not in self.budgets)
+                or type(exclusive) is not bool or (exclusive and slot is None)):
             raise ValueError("Invalid admission request.")
         with self._condition:
             if self._uncertain:
                 return False
-            if not self._queue and self._eligible(slot):
-                self._activate(slot)
+            if not self._queue and self._eligible(slot, exclusive):
+                self._activate(slot, exclusive)
                 return True
             limit = self.max_pending if priority == "foreground" else self.max_pending - 1
             if len(self._queue) >= limit:
                 return False
-            ticket = (_PRIORITY[priority], self._sequence, uuid.uuid4().hex, slot)
+            ticket = (_PRIORITY[priority], self._sequence, uuid.uuid4().hex, slot, exclusive)
             self._sequence += 1
             self._queue.append(ticket)
             deadline = time.monotonic() + self.wait_seconds
@@ -110,8 +118,8 @@ class ResourceAdmission:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         return False
-                    if min(self._queue) == ticket and self._eligible(slot):
-                        self._activate(slot)
+                    if min(self._queue) == ticket and self._eligible(slot, exclusive):
+                        self._activate(slot, exclusive)
                         return True
                     self._condition.wait(remaining)
                 return False
@@ -207,6 +215,8 @@ class ResourceAdmission:
                 return False
             self._dispatching.remove(slot)
             self._idle.add(slot)
+            if self._selected_auto == slot:
+                self._selected_auto = None
             self._condition.notify_all()
             return True
 
@@ -231,6 +241,8 @@ class ResourceAdmission:
             reservation = self._active.pop(slot)
             self._dispatching.discard(slot)
             self._idle.discard(slot)
+            if self._selected_auto == slot:
+                self._selected_auto = None
             self._condition.notify_all()
             return reservation
 
@@ -245,7 +257,7 @@ class ResourceAdmission:
                         self.gpu_pci_addresses[slot] if slot is not None else reservation["gpu_pci_address"]
                         for slot, reservation in self._active.items()
                         if slot not in self._idle and (slot is not None or reservation is not None)}),
-                    "auto_exclusive_active": None in self._active,
+                    "auto_exclusive_active": None in self._active or self._selected_auto is not None,
                     "reservations": [dict(b) for b in self._active.values() if b is not None]}
             if self.residency_enabled:
                 result["resident_runtimes"] = sorted(self._idle)
