@@ -14,6 +14,7 @@ from .desktop_guard import evaluate_guard
 from .adaptive import AdaptiveResourceManager
 from .resources import collect_resources
 from .router import route_local, route_resident, RoutingError
+from .intelligent_router import PerformanceHistory, route_intelligent
 from .scheduler import InferenceAdmission, valid_priority
 from .resource_admission import ResourceAdmission
 from .policy import PolicyEngine
@@ -95,6 +96,7 @@ def make_server(port=8765):
                                    managed_names=config["managed_runtimes"] if mixed else (),
                                    residency_enabled=residency)
                  if parallel else InferenceAdmission())
+    performance = PerformanceHistory()
     manager = AdaptiveResourceManager(guard_view, lambda: collect_resources())
     managed = (ManagedDispatch(config, paths, manager, store,
                                admission=admission if mixed else None)
@@ -254,7 +256,7 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
-            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds", "prefer_resident", "include_metrics"}:
+            if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds", "prefer_resident", "include_metrics", "intelligent_route"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
                 return
             provider = payload.get("provider", "local")
@@ -279,7 +281,14 @@ def make_server(port=8765):
             priority = payload.get("priority", "foreground")
             auto = payload.get("auto_route", False)
             prefer_resident = payload.get("prefer_resident", False)
+            intelligent = payload.get("intelligent_route", False)
+            routing_report = None
             try:
+                if type(intelligent) is not bool:
+                    raise ValueError("intelligent_route must be a boolean.")
+                if intelligent and (auto is not True or prefer_resident is not False
+                                    or not parallel or not manager.enabled):
+                    raise ValueError("Intelligent routing requires auto_route, parallel admission and adaptive Desktop Guard; do not combine with prefer_resident.")
                 if type(prefer_resident) is not bool:
                     raise ValueError("prefer_resident must be a boolean.")
                 if prefer_resident and (auto is not True or not manager.enabled):
@@ -308,8 +317,21 @@ def make_server(port=8765):
             if not decision.allowed:
                 self._send_json(403, {"error": decision.reason})
                 return
+            if intelligent:
+                try:
+                    name, routing_report = route_intelligent(
+                        config, model, store.validated_backends(), performance, admission,
+                        priority, allow_managed=not generation_options)
+                    is_managed = managed is not None and name in config["managed_runtimes"]
+                    paths.require_ready()
+                    store.record_event("intelligent_routing", "selected", details=routing_report)
+                except (RoutingError, ValueError, RuntimeAdapterError):
+                    store.record_event("intelligent_routing", "declined", details={"priority": priority})
+                    self._send_json(503, {"error": "No eligible intelligent routing candidate."})
+                    return
             slot = name
-            acquired = admission.acquire(priority, slot) if parallel else admission.acquire(priority)
+            acquired = (admission.acquire(priority, slot, exclusive=True) if intelligent
+                        else admission.acquire(priority, slot) if parallel else admission.acquire(priority))
             if not acquired:
                 uncertain = parallel and admission.snapshot()["execution_state_uncertain"]
                 self._send_json(503, {"error": "Local inference admission unavailable." if uncertain
@@ -325,17 +347,20 @@ def make_server(port=8765):
                             managed.require_clear()
                         if is_managed:
                             metrics = {}
-                            if include_metrics:
+                            if include_metrics or parallel:
                                 answer, metrics = managed.run(name, model, prompt, priority, include_metrics=True)
                             else:
                                 answer = managed.run(name, model, prompt, priority)
                             paths.require_ready()
                             store.record_event("inference", "completed", details={
                                 "provider": "local", "runtime": name, "priority": priority,
-                                "selection": "explicit", "engine": "llama.cpp"})
+                                "selection": "intelligent" if intelligent else "explicit", "engine": "llama.cpp"})
+                            if parallel:
+                                performance.record(name, model, name, metrics.get("backend"), managed=True)
                             self._send_json(200, {"provider": "local", "runtime": name,
                                                   "model": model, "response": answer,
-                                                  **({"metrics": metrics} if include_metrics else {})})
+                                                  **({"metrics": metrics} if include_metrics else {}),
+                                                  **({"routing": routing_report} if intelligent else {})})
                             keep_resident = True
                             return
                     except DispatchRefused as exc:
@@ -350,7 +375,7 @@ def make_server(port=8765):
                                               "execution_state_uncertain": (managed.uncertain.is_set()
                                                   or (parallel and admission.snapshot()["execution_state_uncertain"]))})
                         return
-                if auto:
+                if auto and not intelligent:
                     try:
                         validated = store.validated_backends()
                         if prefer_resident:
@@ -458,7 +483,7 @@ def make_server(port=8765):
                     if parallel and dispatch_committed:
                         # A failure after authorization does not prove generation stopped.
                         admission.mark_uncertain()
-                    store.record_event("inference", "failed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
+                    store.record_event("inference", "failed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "intelligent" if intelligent else "auto" if auto else "explicit"})
                     self._send_json(503, {"error": str(exc)})
                     return
                 except BaseException:
@@ -468,15 +493,18 @@ def make_server(port=8765):
                         admission.mark_uncertain()
                     raise
                 paths.require_ready()
-                store.record_event("inference", "completed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "auto" if auto else "explicit"})
+                store.record_event("inference", "completed", details={"provider": "local", "runtime": name, "priority": priority, "selection": "intelligent" if intelligent else "auto" if auto else "explicit"})
                 store.record_event(
                     "backend_validation", "completed",
                     details={"backend": runtime.validation_key, "runtime": name,
                              "evidence": "completed local inference response"},
                 )
+                if parallel:
+                    performance.record(name, model, runtime.validation_key, getattr(runtime, "last_metrics", None))
                 self._send_json(200, {"provider": "local", "runtime": name, "model": model, "response": answer,
                                       **({"metrics": {"backend": getattr(runtime, "last_metrics", None)}}
-                                         if include_metrics else {})})
+                                         if include_metrics else {}),
+                                      **({"routing": routing_report} if intelligent else {})})
             finally:
                 if parallel:
                     released = (managed.finish_request(slot, keep=keep_resident)
