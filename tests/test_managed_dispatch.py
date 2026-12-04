@@ -679,6 +679,34 @@ class ManagedDispatchTests(unittest.TestCase):
                         time.sleep(0.01)
                     client.generate.assert_not_called()
                 finally:
-                    dispatch.maintain(force=True)
+                    dispatch.maintain()
                 self.assertEqual(pending.result()[0], 200)
         self.assertEqual(self.wait_resident(False)["reservations"], [])
+
+    def test_resident_opposite_gpu_still_runs(self):
+        self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        initial = self.wait_resident()["resident_reservations"]
+        with patch("openhybridai.api.create_runtime") as factory:
+            client = factory.return_value
+            self.mixed_ollama(client)
+            def generate(model, prompt, *, before_send):
+                before_send()
+                return "ollama answer"
+            client.generate.side_effect = generate
+            self.assertEqual(self.request(runtime="nvidia", model="qwen:4b", prompt="test")[0], 200)
+        self.assertEqual(self.wait_resident()["resident_reservations"], initial)
+        self.assertEqual(self.fake.stops, 0)
+
+    def test_resident_expired_before_claim_refuses_without_restart(self):
+        dispatch = self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        self.wait_resident()
+        with dispatch._transition:
+            name, manager, _ = dispatch._resident
+            dispatch._resident = (name, manager, time.monotonic() - 1)
+        code, body = self.resident_request()
+        self.assertEqual(code, 503)
+        self.assertIn("managed_residency_expired", body["reasons"])
+        self.assertEqual(self.wait_resident(False)["reservations"], [])
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 1, 1))
