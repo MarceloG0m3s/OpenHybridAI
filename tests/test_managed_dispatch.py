@@ -710,3 +710,33 @@ class ManagedDispatchTests(unittest.TestCase):
         self.assertIn("managed_residency_expired", body["reasons"])
         self.assertEqual(self.wait_resident(False)["reservations"], [])
         self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 1, 1))
+
+    def test_intelligent_reuses_owned_resident_and_keeps_exclusive_admission(self):
+        self.start_resident_api()
+        self.assertEqual(self.resident_request()[0], 200)
+        first = self.wait_resident()["resident_reservations"]
+        # Use the real ranking function with deterministic diagnostic probes.
+        statuses = {name: {"state": "available", "authorized_models": ["qwen:4b"],
+                           "validation_key": "test-key"} for name in ("nvidia", "amd")}
+        snapshot = {"memory": {"total_bytes": 16000*MIB, "available_bytes": 10000*MIB,
+                               "swap_total_bytes": 0, "swap_used_bytes": 0},
+                    "cpu": {"utilization_percent": 1},
+                    "gpus": [{"pci_address": pci, "status": "available",
+                              "temperature_c": 45, "utilization_percent": 0,
+                              "vram_total_bytes": 16000*MIB, "vram_used_bytes": 1000*MIB}
+                             for pci in ("0000:04:00.0", "0000:2d:00.0")]}
+        with patch("openhybridai.intelligent_router.probe_runtimes", return_value=statuses), \
+             patch("openhybridai.intelligent_router.create_runtime") as factory, \
+             patch("openhybridai.intelligent_router.verify_device"), \
+             patch("openhybridai.intelligent_router.collect_resources", return_value=snapshot):
+            factory.return_value.residency.return_value = EMPTY
+            code, body = self.request(auto_route=True, intelligent_route=True,
+                                      model="qwen:4b", prompt="test", include_metrics=True)
+            self.assertEqual(code, 200)
+            self.assertEqual(body["runtime"], "llama-amd")
+            self.assertTrue(body["metrics"]["managed_reused"])
+            self.assertEqual(body["routing"]["runtime"], "llama-amd")
+        second = self.wait_resident()
+        self.assertFalse(second["auto_exclusive_active"])
+        self.assertEqual(second["resident_reservations"], first)
+        self.assertEqual((self.fake.starts, self.fake.generations, self.fake.stops), (1, 2, 0))

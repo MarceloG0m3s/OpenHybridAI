@@ -50,6 +50,18 @@ class ResourceAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.a = ResourceAdmission(config(), wait_seconds=0.1)
 
+    def test_selected_auto_excludes_other_gpu_and_releases(self):
+        a = self.a
+        self.assertTrue(a.acquire("foreground", "nvidia", exclusive=True))
+        self.assertTrue(a.snapshot()["auto_exclusive_active"])
+        self.assertFalse(a.acquire("foreground", "amd"))
+        self.assertFalse(a.acquire("foreground", None))
+        a.release("nvidia")
+        self.assertFalse(a.snapshot()["auto_exclusive_active"])
+        self.assertTrue(a.acquire("foreground", "amd"))
+        self.assertFalse(a.acquire("foreground", "nvidia", exclusive=True))
+        a.release("amd")
+
     def test_idle_reservation_counts_ram_and_excludes_same_pci(self):
         cfg = config()
         cfg["routing"] = {"gpu_pci_addresses": {**MAPPING, "llama-amd": MAPPING["amd"]}}
@@ -583,3 +595,35 @@ class ResourceAPITests(unittest.TestCase):
         _, state = self.request("GET", "/v1/scheduler")
         self.assertEqual(state["reservations"], [])
         self.assertEqual(state["active"], 0)
+
+    def test_intelligent_api_rechecks_real_reservation(self):
+        client = self.client("nvidia", lambda *args: "answer")
+        payload = {"auto_route": True, "intelligent_route": True,
+                   "model": "test:tag", "prompt": "private-test-text"}
+        report = {"runtime": "nvidia", "priority": "foreground", "candidates": [],
+                  "excluded": {}, "performance_used": False}
+        with patch("openhybridai.api.route_intelligent", return_value=("nvidia", report)), \
+             patch("openhybridai.api.collect_resources", side_effect=lambda: snapshot(2500)), \
+             patch("openhybridai.api.create_runtime", return_value=client):
+            code, body = self.request("POST", "/v1/inference", payload)
+            self.assertEqual(code, 503)
+            self.assertEqual(body["reasons"], ["reservation_ram_low"])
+            client.generate.assert_not_called()
+        with patch("openhybridai.api.route_intelligent", return_value=("nvidia", report)), \
+             patch("openhybridai.api.collect_resources", side_effect=snapshot), \
+             patch("openhybridai.api.create_runtime", return_value=client):
+            code, body = self.request("POST", "/v1/inference", payload)
+            self.assertEqual(code, 200)
+            self.assertEqual(body["routing"], report)
+            client.generate.assert_called_once()
+
+    def test_intelligent_option_requires_explicit_auto_and_boolean(self):
+        for fields in ({"intelligent_route": 1, "auto_route": True},
+                       {"intelligent_route": True},
+                       {"intelligent_route": True, "auto_route": True, "prefer_resident": True},
+                       {"intelligent_route": True, "auto_route": True, "runtime": "nvidia"}):
+            with self.subTest(fields=fields), patch("openhybridai.api.route_intelligent") as router:
+                status, _ = self.request("POST", "/v1/inference",
+                    {"model": "test:tag", "prompt": "test", **fields})
+                self.assertEqual(status, 400)
+                router.assert_not_called()
