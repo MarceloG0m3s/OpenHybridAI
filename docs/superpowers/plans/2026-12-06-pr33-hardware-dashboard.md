@@ -39,11 +39,11 @@
 - Existing API routes: `/v1/system` returns `SystemInfo.to_dict()`; `/v1/resources` returns timestamped CPU, memory, and GPU readings.
 - GUI contract: same-origin GETs only; normalize shape-checked data into display-safe values; no API mutation.
 
-- [ ] Add API tests confirming the existing hardware/resource GET routes return their expected fields and preserve trusted Host/Origin behavior.
-- [ ] Add failing GUI contract tests for the exact route set, no external URL/write/inference request, no `innerHTML`, fixed errors, and hardware navigation.
-- [ ] Add failing normalization tests for missing/null values, partial per-GPU telemetry, empty GPU lists, and tool path exclusion.
-- [ ] Run focused API and GUI tests and confirm expected failures for the missing view/normalizer behavior.
-- [ ] Commit tests as `test: define PR33 hardware dashboard contract`.
+- [x] Add API tests confirming the existing hardware/resource GET routes return their expected fields and preserve trusted Host/Origin behavior.
+- [x] Add failing GUI contract tests for the exact route set, no external URL/write/inference request, no `innerHTML`, fixed errors, and hardware navigation.
+- [x] Add failing normalization tests for missing/null values, partial per-GPU telemetry, empty GPU lists, and tool path exclusion.
+- [x] Run focused API and GUI tests and confirm expected failures for the missing view/normalizer behavior.
+- [x] Commit tests as `test: define PR33 hardware dashboard contract`.
 
 ### Task 2: Hardware dashboard view and independent refresh
 
@@ -58,11 +58,11 @@
 - Add a `#hardware` view and `GET /v1/system`, `GET /v1/resources`; update the two sections independently on initial load and refresh.
 - Preserve existing Overview and Local models behavior.
 
-- [ ] Implement the failing normalizers and focused renderer contract with text-only DOM insertion.
-- [ ] Implement semantic hardware summary cards, GPU identity cards, partial/unknown telemetry labels, fixed section errors, and last-checked time.
-- [ ] Add responsive styling with visible focus and no external assets.
-- [ ] Rerun focused tests and the existing GUI/API tests; inspect all requested paths and rendered fields.
-- [ ] Commit the view as `feat: add read-only hardware dashboard`.
+- [x] Implement the failing normalizers and focused renderer contract with text-only DOM insertion.
+- [x] Implement semantic hardware summary cards, GPU identity cards, partial/unknown telemetry labels, fixed section errors, and last-checked time.
+- [x] Add responsive styling with visible focus and no external assets.
+- [x] Rerun focused tests and the existing GUI/API tests; inspect all requested paths and rendered fields.
+- [x] Commit the view as `feat: add read-only hardware dashboard`.
 
 ### Task 3: Documentation and integrated verification
 
@@ -72,9 +72,9 @@
 - Modify: `docs/GUI.md`
 - Modify: `docs/MVP_SCOPE.md`
 
-- [ ] Update the PR #33 roadmap status and bilingual GUI guide; keep the later local inference, Nemotron, then React + TypeScript order.
-- [ ] Reconcile MVP GUI wording with the now-implemented GUI without claiming hardware-specific reference validation.
-- [ ] Run `PYTHONPATH=src python3 -m unittest discover -s tests -q` and `python3 -m compileall -q src tests`.
-- [ ] Build a wheel without dependencies and confirm all GUI assets are packaged.
-- [ ] Review the complete diff for read-only same-origin behavior, data privacy, accurate unknown/partial states, and retained security boundaries.
-- [ ] Open PR #33 as a draft; do not merge until requested.
+- [x] Update the PR #33 roadmap status and bilingual GUI guide; keep the later local inference, Nemotron, then React + TypeScript order.
+- [x] Reconcile MVP GUI wording with the now-implemented GUI without claiming hardware-specific reference validation.
+- [x] Run `PYTHONPATH=src python3 -m unittest discover -s tests -q` and `python3 -m compileall -q src tests`.
+- [x] Build a wheel without dependencies and confirm all GUI assets are packaged.
+- [x] Review the complete diff for read-only same-origin behavior, data privacy, accurate unknown/partial states, and retained security boundaries.
+- [x] Open PR #33 as a draft; do not merge until requested.
