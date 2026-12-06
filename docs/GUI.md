@@ -15,7 +15,7 @@ The GUI is served by the loopback-only API and uses same-origin GET requests to 
 - **Unknown** means required status or alias data was absent or malformed. **Unavailable** means the Ollama runtime reported unavailable.
 - Aliases come from the API response; they are not hardcoded in the GUI.
 
-This first GUI step is for identifying the existing local models and runtimes. The next validation step is to test local inference. After identification and inference are confirmed, the planned sequence is a React + TypeScript migration, followed by design and implementation of the NVIDIA Nemotron external API integration. Those steps are not part of this GUI and are not available yet.
+This first GUI step is for identifying the existing local models and runtimes. The next validation step is to test local inference. After identification and local inference are confirmed, the next planned step is to design and integrate the NVIDIA Nemotron external API. React + TypeScript migration follows that integration. Those steps are not part of this GUI and are not available yet.
 
 ## Português (Brasil)
 
@@ -32,4 +32,4 @@ A GUI é servida pela API restrita a loopback e usa somente solicitações GET d
 - **Estado desconhecido** indica dados obrigatórios de status ou aliases ausentes ou malformados. **Indisponível** significa que o runtime Ollama informou estar indisponível.
 - Os aliases vêm da resposta da API; não estão fixados na GUI.
 
-Esta primeira etapa da GUI serve para identificar os modelos e runtimes locais existentes. A próxima validação é testar a inferência local. Depois de confirmar a identificação e a inferência, a sequência planejada é migrar para React + TypeScript e, em seguida, projetar e implementar a integração com a API externa NVIDIA Nemotron. Essas etapas ainda não fazem parte desta GUI nem estão disponíveis.
+Esta primeira etapa da GUI serve para identificar os modelos e runtimes locais existentes. A próxima validação é testar a inferência local. Depois de confirmar a identificação e a inferência local, o próximo passo planejado é projetar e integrar a API externa NVIDIA Nemotron. A migração para React + TypeScript vem depois dessa integração. Essas etapas ainda não fazem parte desta GUI nem estão disponíveis.

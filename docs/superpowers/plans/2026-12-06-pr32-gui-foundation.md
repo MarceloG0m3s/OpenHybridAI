@@ -90,7 +90,7 @@
 
 **Interfaces:**
 - Operator guide is maintained in English and Brazilian Portuguese.
-- Documentation describes the loopback URL, runtime/model status semantics, refresh, known limitations, no-inference scope, and the later local-inference/React + TypeScript/Nemotron sequence.
+- Documentation describes the loopback URL, runtime/model status semantics, refresh, known limitations, no-inference scope, and the later sequence: local inference, Nemotron integration, then React + TypeScript migration.
 
 - [x] **Step 1: Add the guide and README links** in English and PT-BR; update the PR 32 roadmap status to distinguish implementation from the pending Bazzite model-identification acceptance.
 - [x] **Step 2: Review terminology and links** in both languages and ensure no future feature is described as operational.
@@ -105,7 +105,7 @@
 - [x] Build a wheel without dependencies and inspect that `gui/index.html`, `gui/app.css`, and `gui/app.js` are included.
 - [x] Review the full diff for same-origin-only networking, fixed asset routes, no raw API error rendering, no prompts/inference/mutations, and bilingual docs.
 - [x] Open the PR as a draft after code checks. Mark the two-model Bazzite visual identification check as pending until it is performed and reviewed; do not merge. (Draft PR #32 is open; Bazzite acceptance pending.)
-- [x] Keep the later local inference checks, React + TypeScript migration, and Nemotron design/implementation as separate follow-up work in that order.
+- [x] Keep local inference checks, Nemotron design/implementation, and React + TypeScript migration as separate follow-up work in that order.
 
 ---
 
@@ -201,7 +201,7 @@
 
 **Interfaces:**
 - O guia do operador é mantido em inglês e português brasileiro.
-- A documentação descreve URL local, significado dos estados de runtime/modelo, atualização, limitações conhecidas, escopo sem inferência e a sequência posterior de inferência local/React + TypeScript/Nemotron.
+- A documentação descreve URL local, significado dos estados de runtime/modelo, atualização, limitações conhecidas, escopo sem inferência e a sequência posterior: inferência local, integração Nemotron e migração para React + TypeScript.
 
 - [ ] **Etapa 1: Adicionar o guia e os links no README** em inglês e PT-BR; atualizar o status da PR 32 no roadmap para distinguir implementação da aceitação pendente de identificação de modelos na Bazzite.
 - [ ] **Etapa 2: Revisar terminologia e links** nos dois idiomas e garantir que nenhum recurso futuro seja descrito como operacional.
@@ -216,4 +216,4 @@
 - [ ] Criar um wheel sem dependências e inspecionar se `gui/index.html`, `gui/app.css` e `gui/app.js` foram incluídos.
 - [ ] Revisar o diff completo para garantir rede somente na mesma origem, rotas fixas de assets, ausência de renderização de erros brutos, prompts/inferências/mutações e documentação bilíngue.
 - [x] Abrir a PR como rascunho após as verificações de código. Marcar a aceitação visual dos dois modelos na Bazzite como pendente até que seja executada e revisada; não fazer merge. (PR #32 aberta como rascunho; conferência Bazzite pendente.)
-- [ ] Manter os testes posteriores de inferência local, migração para React + TypeScript e desenho/implementação do Nemotron como trabalhos futuros separados e nessa ordem.
+- [ ] Manter testes de inferência local, desenho/implementação do Nemotron e migração para React + TypeScript como trabalhos futuros separados e nessa ordem.

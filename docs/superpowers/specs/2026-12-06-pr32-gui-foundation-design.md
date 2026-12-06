@@ -20,8 +20,8 @@ Create the first usable local GUI for OpenHybridAI so the owner can confirm that
 - No prompt field, inference submission, chat history, or inference test in this PR. After the two local models are identified correctly, a separate step will test local inference for each one.
 - No runtime start/stop, settings, policy changes, storage management, or other mutating controls.
 - No hardware telemetry dashboard, because that belongs to the later dashboard work.
-- No cloud provider, NVIDIA Nemotron request path, API key entry/storage, or external network call. Nemotron is a later integration after the local model identification and inference checks; it needs its own authorization, secret-handling, and spending-policy design.
-- No React or TypeScript build chain in this first HTML/CSS/JavaScript implementation. Once this UI is working and the local identification check is accepted, a later step may migrate the same views to React + TypeScript.
+- No cloud provider, NVIDIA Nemotron request path, API key entry/storage, or external network call in this PR. After local model identification and inference checks, Nemotron integration is the next planned step and needs its own authorization, secret-handling, and spending-policy design; React + TypeScript migration follows Nemotron.
+- No React or TypeScript build chain in this first HTML/CSS/JavaScript implementation. After the local identification and inference checks, the planned Nemotron integration comes before migrating these views to React + TypeScript.
 - No authentication or remote access. The current API is loopback-only; access from another device is outside this PR.
 
 ## Approaches considered
@@ -77,7 +77,7 @@ The runtime names, states, and aliases in the sketch are placeholders, not works
 5. API-unavailable, empty-catalog, malformed-state, configured-only, and runtime-unavailable states are understandable and do not appear as successful model detection.
 6. No prompt, inference request, runtime mutation, cloud request, or external asset request is made by this UI.
 7. Existing API Host/Origin restrictions remain in effect, the UI is served only on loopback, and the packaged Python distribution contains all required static files.
-8. The project documents the initial implementation and the boundary to later React + TypeScript migration, local inference verification, and Nemotron integration.
+8. The project documents the initial implementation and the future sequence: local inference verification, Nemotron integration, then React + TypeScript migration.
 
 ## Open implementation choices for the builder
 
@@ -107,8 +107,8 @@ Criar a primeira interface gráfica local utilizável do OpenHybridAI para que o
 - Esta PR não terá campo de prompt, envio de inferência, histórico de chat nem teste de inferência. Depois de confirmar a identificação dos dois modelos locais, uma etapa separada testará uma inferência local para cada um.
 - Sem iniciar/parar runtimes, alterar configurações ou políticas, gerenciar armazenamento ou adicionar outros controles que modifiquem o sistema.
 - Sem dashboard de telemetria de hardware, que pertence a uma etapa posterior.
-- Sem provedor de nuvem, caminho de chamada ao NVIDIA Nemotron, entrada/armazenamento de chave de API ou conexão externa. Nemotron será uma integração futura, depois das verificações de identificação e inferência local; exigirá um desenho próprio para autorização, proteção de segredos e política de gastos.
-- Sem cadeia de build de React ou TypeScript nesta primeira implementação em HTML/CSS/JavaScript. Quando esta interface estiver funcionando e a identificação dos modelos locais for aprovada, uma etapa futura poderá migrar as mesmas telas para React + TypeScript.
+- Sem provedor de nuvem, caminho de chamada ao NVIDIA Nemotron, entrada/armazenamento de chave de API ou conexão externa nesta PR. Depois das verificações de identificação e inferência local, a integração Nemotron será o próximo passo e exigirá desenho próprio de autorização, proteção de segredos e política de gastos; a migração para React + TypeScript virá depois.
+- Sem cadeia de build de React ou TypeScript nesta primeira implementação em HTML/CSS/JavaScript. Depois de validar a identificação e a inferência local, a integração Nemotron virá antes da migração destas telas para React + TypeScript.
 - Sem autenticação ou acesso remoto. A API atual aceita conexões somente por loopback; acessar de outro dispositivo está fora desta PR.
 
 ## Abordagens consideradas
@@ -164,7 +164,7 @@ Os nomes, estados e aliases no esboço são marcadores ilustrativos, não dados 
 5. Estados de API indisponível, catálogo vazio, dados malformados, runtime apenas configurado e runtime indisponível são compreensíveis e não parecem indicar detecção bem-sucedida de modelo.
 6. A GUI não envia prompt ou inferência, não altera runtimes, não chama a nuvem nem requisita recursos externos.
 7. As restrições atuais de Host/Origin da API continuam ativas, a GUI é servida somente por loopback e a distribuição Python contém todos os arquivos estáticos necessários.
-8. O projeto documenta a implementação inicial e os limites em relação à futura migração para React + TypeScript, à verificação de inferência local e à integração Nemotron.
+8. O projeto documenta a implementação inicial e a sequência futura: verificar inferência local, integrar Nemotron e depois migrar para React + TypeScript.
 
 ## Decisões deixadas para quem implementar
 

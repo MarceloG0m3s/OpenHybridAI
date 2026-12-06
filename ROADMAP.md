@@ -104,7 +104,7 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #35 | Scheduler and runtime manager | Planned |
 | #36 | Settings and diagnostics | Planned |
 
-The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. Visual identification of the models on the Bazzite reference workstation remains to be validated. After confirming identification and local inference, the approved sequence is to migrate the interface to React + TypeScript and then integrate the external NVIDIA Nemotron API. Cloud, agents, multimodal and remote access remain future work.
+The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. Visual identification of the models on the Bazzite reference workstation remains to be validated. After confirming identification and local inference, the approved sequence is to integrate the external NVIDIA Nemotron API, then migrate the interface to React + TypeScript. Cloud, agents, multimodal and remote access remain future work.
 
 ## 1.3 Development phases
 
@@ -489,7 +489,7 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #35 | Gerenciador de escalonamento e runtimes | Planejado |
 | #36 | Configurações e diagnósticos | Planejado |
 
-A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresentará apenas capacidades implementadas, preservando a segurança da API. A identificação visual dos modelos na estação Bazzite ainda precisa ser validada. Após confirmar identificação e inferência local, a sequência aprovada é migrar a interface para React + TypeScript e depois integrar a API externa NVIDIA Nemotron. Nuvem, agentes, multimodal e acesso remoto permanecem futuros.
+A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresentará apenas capacidades implementadas, preservando a segurança da API. A identificação visual dos modelos na estação Bazzite ainda precisa ser validada. Após confirmar identificação e inferência local, a sequência aprovada é integrar a API externa NVIDIA Nemotron e depois migrar a interface para React + TypeScript. Nuvem, agentes, multimodal e acesso remoto permanecem futuros.
 
 ## 2.3 Fases de desenvolvimento
 
