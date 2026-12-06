@@ -52,6 +52,43 @@ class LocalAPITests(unittest.TestCase):
         finally:
             conn.close()
 
+    def get(self, path, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            conn.request("GET", path, headers=headers or {})
+            with conn.getresponse() as response:
+                body = response.read()
+                response_headers = {key.lower(): value for key, value in response.getheaders()}
+                return response.status, response_headers, body
+        finally:
+            conn.close()
+
+    def test_gui_root_and_fixed_assets_have_security_headers(self):
+        for path, content_type, marker in (
+                ("/", "text/html; charset=utf-8", b"OpenHybridAI"),
+                ("/assets/app.css", "text/css; charset=utf-8", b"font-family"),
+                ("/assets/app.js", "text/javascript; charset=utf-8", b"export")):
+            with self.subTest(path=path):
+                status, headers, body = self.get(path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["content-type"], content_type)
+                self.assertEqual(headers["cache-control"], "no-store")
+                self.assertEqual(headers["x-content-type-options"], "nosniff")
+                self.assertIn("default-src 'none'", headers["content-security-policy"])
+                self.assertIn(marker, body)
+
+    def test_gui_static_routes_preserve_host_and_origin_checks(self):
+        for headers in ({"Origin": "https://example.invalid"},
+                        {"Host": "example.invalid"}):
+            status, _response_headers, _body = self.get("/", headers)
+            self.assertEqual(status, 403)
+
+    def test_gui_does_not_serve_unknown_or_traversal_like_asset_paths(self):
+        for path in ("/private", "/assets/../api.py", "/assets/%2e%2e/api.py"):
+            with self.subTest(path=path):
+                status, _headers, _body = self.get(path)
+                self.assertEqual(status, 404)
+
     def test_managed_catalog_cannot_dispatch_via_public_api(self):
         with patch("openhybridai.api.create_runtime") as client, \
                 patch("openhybridai.lifecycle.LlamaServerManager.start") as start:
