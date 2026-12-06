@@ -78,7 +78,7 @@
 
 - [x] **Step 3: Implement browser modules and page behavior**: accessible nav links, status region, refresh button and checked-at timestamp, API status, runtime states, and authorized model aliases. Use only same-origin GET requests. Provide clear loading, empty, unknown, and unavailable states; do not add prompt/inference or configuration controls.
 - [x] **Step 4: Rerun static-contract tests** and the fixed-route API tests; verify all scripts/styles are local and API values use text insertion.
-- [x] **Step 5: Perform browser acceptance on the Bazzite workstation**: visit `http://127.0.0.1:8765/`, use `/#overview` and `/#models`, refresh, compare the displayed two model aliases/runtime mapping with `GET /v1/runtimes`, confirm status meanings, and verify no `POST /v1/inference` occurs. Record the actual alias/runtime mapping in the PR validation notes; do not add model names to source code.
+- [ ] **Step 5: Perform browser acceptance on the Bazzite workstation**: visit `http://127.0.0.1:8765/`, use `/#overview` and `/#models`, refresh, compare the displayed two model aliases/runtime mapping with `GET /v1/runtimes`, confirm status meanings, and verify no `POST /v1/inference` occurs. Record the actual alias/runtime mapping in the PR validation notes; do not add model names to source code. (Pending reference-workstation check.)
 - [x] **Step 6: Commit Task 2** with the GUI views and status normalization.
 
 ### Task 3: Bilingual operator docs and roadmap
@@ -104,7 +104,7 @@
 - [x] Run `PYTHONPATH=src python3 -m unittest discover -s tests -q` and `python3 -m compileall -q src tests`.
 - [x] Build a wheel without dependencies and inspect that `gui/index.html`, `gui/app.css`, and `gui/app.js` are included.
 - [x] Review the full diff for same-origin-only networking, fixed asset routes, no raw API error rendering, no prompts/inference/mutations, and bilingual docs.
-- [ ] Open the PR as a draft after code checks. Mark the two-model Bazzite visual identification check as pending until it is performed and reviewed; do not merge. (Bazzite acceptance pending.)
+- [x] Open the PR as a draft after code checks. Mark the two-model Bazzite visual identification check as pending until it is performed and reviewed; do not merge. (Draft PR #32 is open; Bazzite acceptance pending.)
 - [x] Keep the later local inference checks, React + TypeScript migration, and Nemotron design/implementation as separate follow-up work in that order.
 
 ---
@@ -189,7 +189,7 @@
 
 - [ ] **Etapa 3: Implementar os módulos e o comportamento da página**: links de navegação acessíveis, região de status, botão de atualização e horário da consulta, estado da API, estados dos runtimes e aliases autorizados. Usar somente GET da mesma origem. Mostrar claramente carregamento, vazio, desconhecido e indisponível; não adicionar controles de prompt/inferência ou configuração.
 - [ ] **Etapa 4: Reexecutar os testes de contrato estático** e os testes de rota fixa da API; verificar que todos os scripts/estilos são locais e os valores da API são inseridos como texto.
-- [ ] **Etapa 5: Fazer a aceitação no navegador na estação Bazzite**: abrir `http://127.0.0.1:8765/`, usar `/#overview` e `/#models`, atualizar, comparar os dois aliases de modelos exibidos e o mapeamento de runtime com `GET /v1/runtimes`, confirmar o significado dos estados e verificar que não ocorre `POST /v1/inference`. Registrar no PR o mapeamento real de aliases/runtimes; não adicionar nomes de modelos ao código-fonte.
+- [ ] **Etapa 5: Fazer a aceitação no navegador na estação Bazzite**: abrir `http://127.0.0.1:8765/`, usar `/#overview` e `/#models`, atualizar, comparar os dois aliases de modelos exibidos e o mapeamento de runtime com `GET /v1/runtimes`, confirmar o significado dos estados e verificar que não ocorre `POST /v1/inference`. Registrar no PR o mapeamento real de aliases/runtimes; não adicionar nomes de modelos ao código-fonte. (Conferência na estação de referência pendente.)
 - [ ] **Etapa 6: Fazer commit da Tarefa 2** com as telas da GUI e normalização de estados.
 
 ### Tarefa 3: Documentação bilíngue para operadores e roadmap
@@ -215,5 +215,5 @@
 - [ ] Executar `PYTHONPATH=src python3 -m unittest discover -s tests -q` e `python3 -m compileall -q src tests`.
 - [ ] Criar um wheel sem dependências e inspecionar se `gui/index.html`, `gui/app.css` e `gui/app.js` foram incluídos.
 - [ ] Revisar o diff completo para garantir rede somente na mesma origem, rotas fixas de assets, ausência de renderização de erros brutos, prompts/inferências/mutações e documentação bilíngue.
-- [ ] Abrir a PR como rascunho após as verificações de código. Marcar a aceitação visual dos dois modelos na Bazzite como pendente até que seja executada e revisada; não fazer merge.
+- [x] Abrir a PR como rascunho após as verificações de código. Marcar a aceitação visual dos dois modelos na Bazzite como pendente até que seja executada e revisada; não fazer merge. (PR #32 aberta como rascunho; conferência Bazzite pendente.)
 - [ ] Manter os testes posteriores de inferência local, migração para React + TypeScript e desenho/implementação do Nemotron como trabalhos futuros separados e nessa ordem.

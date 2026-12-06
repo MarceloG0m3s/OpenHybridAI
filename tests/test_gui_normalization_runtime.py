@@ -1,0 +1,75 @@
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+
+APP_JS = Path(__file__).parents[1] / "src" / "openhybridai" / "gui" / "app.js"
+NODE = shutil.which("node")
+if NODE:
+    try:
+        NODE_PROBE = subprocess.run(
+            [NODE, "--version"], stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=3,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        NODE = None
+    else:
+        if NODE_PROBE.returncode != 0:
+            NODE = None
+NODE_HARNESS = r'''
+const fs = require("node:fs");
+const vm = require("node:vm");
+const source = fs.readFileSync(process.argv[1], "utf8");
+const bootstrap = source.slice(0, source.indexOf('\ndocument.getElementById("refresh").addEventListener'));
+const context = {};
+vm.createContext(context);
+vm.runInContext(bootstrap + "\nglobalThis.normalizeRuntimeCatalog = normalizeRuntimeCatalog;", context);
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+process.stdout.write(JSON.stringify(context.normalizeRuntimeCatalog(payload)));
+'''
+
+
+@unittest.skipUnless(NODE, "Node.js is optional; browser normalization cases require it")
+class RuntimeCatalogBehaviorTests(unittest.TestCase):
+    def normalize(self, payload):
+        result = subprocess.run(
+            [NODE, "-e", NODE_HARNESS, str(APP_JS)],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        return json.loads(result.stdout)
+
+    def test_unavailable_ollama_does_not_expose_aliases(self):
+        self.assertEqual(self.normalize({"runtimes": {
+            "ollama": {"state": "unavailable", "authorized_models": ["hidden:1"]}
+        }}), [{"name": "ollama", "kind": "ollama", "state": "unavailable", "models": []}])
+
+    def test_missing_null_and_malformed_ollama_aliases_are_unknown(self):
+        for runtime in (
+            {"state": "available"},
+            {"state": "available", "authorized_models": None},
+            {"state": "available", "authorized_models": ["valid:1", 7]},
+        ):
+            with self.subTest(runtime=runtime):
+                row = self.normalize({"runtimes": {"ollama": runtime}})[0]
+                self.assertEqual((row["state"], row["models"]), ("unknown", []))
+
+    def test_malformed_managed_aliases_are_unknown(self):
+        row = self.normalize({"runtimes": {}, "managed_runtimes": {
+            "managed": {"state": "configured", "allowed_models": [None]}
+        }})[0]
+        self.assertEqual((row["state"], row["models"]), ("unknown", []))
+
+    def test_malformed_top_level_catalog_is_unknown(self):
+        for payload in ({}, {"runtimes": None}, None):
+            with self.subTest(payload=payload):
+                row = self.normalize(payload)[0]
+                self.assertEqual((row["state"], row["models"]), ("unknown", []))
+
+
+if __name__ == "__main__":
+    unittest.main()
