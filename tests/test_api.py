@@ -67,7 +67,7 @@ class LocalAPITests(unittest.TestCase):
         for path, content_type, marker in (
                 ("/", "text/html; charset=utf-8", b"OpenHybridAI"),
                 ("/assets/app.css", "text/css; charset=utf-8", b"font-family"),
-                ("/assets/app.js", "text/javascript; charset=utf-8", b"export")):
+                ("/assets/app.js", "text/javascript; charset=utf-8", b"getJson")):
             with self.subTest(path=path):
                 status, headers, body = self.get(path)
                 self.assertEqual(status, 200)

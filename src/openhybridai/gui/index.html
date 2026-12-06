@@ -3,16 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenHybridAI</title>
+  <meta name="color-scheme" content="dark light">
+  <title>OpenHybridAI — Visão local</title>
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-  <header><h1>OpenHybridAI</h1></header>
-  <nav aria-label="Navegação principal">
-    <a href="#overview">Visão geral</a>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">ESTAÇÃO LOCAL</p>
+      <h1>OpenHybridAI</h1>
+    </div>
+    <button id="refresh" type="button">Atualizar status</button>
+  </header>
+  <nav class="navigation" aria-label="Navegação principal">
+    <a href="#overview" aria-current="page">Visão geral</a>
     <a href="#models">Modelos locais</a>
   </nav>
-  <main id="app"></main>
+  <main id="app" aria-live="polite">
+    <section id="overview" aria-labelledby="overview-title">
+      <p class="eyebrow">STATUS</p>
+      <h2 id="overview-title">Visão geral</h2>
+      <article class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">API LOCAL</p>
+            <h3 id="api-status">Consultando…</h3>
+          </div>
+          <span id="runtime-summary" class="status-pill">Aguardando</span>
+        </div>
+        <p id="overview-detail" class="muted">Lendo o catálogo local de runtimes e modelos.</p>
+        <p class="checked-at">Última consulta: <time id="checked-at">—</time></p>
+      </article>
+    </section>
+    <section id="models" aria-labelledby="models-title" hidden>
+      <p class="eyebrow">CATÁLOGO LOCAL</p>
+      <h2 id="models-title">Modelos e runtimes</h2>
+      <p class="muted">A disponibilidade não comprova inferência nem execução na GPU.</p>
+      <div id="runtime-list" class="runtime-list"></div>
+    </section>
+  </main>
   <script type="module" src="/assets/app.js"></script>
 </body>
 </html>
