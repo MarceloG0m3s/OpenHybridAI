@@ -82,10 +82,14 @@ function element(tag, className, text) {
 
 function stateLabel(row) {
   if (row.kind === "managed" && row.state === "configured") {
+    if (row.models.length === 0) return "Configurado — nenhum alias informado; inferência não testada";
     return "Configurado — inferência não testada";
   }
   switch (row.state) {
-    case "available": return "Disponível — inventário acessível; inferência não testada";
+    case "available":
+      return row.models.length === 0
+        ? "Inventário acessível — nenhum alias autorizado informado"
+        : "Disponível — inventário acessível; inferência não testada";
     case "unavailable": return "Indisponível";
     default: return "Estado desconhecido";
   }
