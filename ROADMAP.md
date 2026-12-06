@@ -98,13 +98,13 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #29 | Managed runtime residency | Merged; reference reuse, expiry and shutdown validated |
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
 | #31 | Desktop responsiveness validation | Planned |
-| #32 | GUI foundation | Approved planning priority |
+| #32 | GUI foundation | Implemented; Bazzite model-identification check pending |
 | #33 | Hardware dashboard | Planned |
 | #34 | AI chat interface | Planned |
 | #35 | Scheduler and runtime manager | Planned |
 | #36 | Settings and diagnostics | Planned |
 
-The GUI foundation is advanced from the original Phase 08 sequence; it will expose only implemented capabilities, preserving the API security boundary. React + TypeScript remains a candidate, not an approved dependency. Cloud, agents, multimodal and remote access remain future work.
+The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. Visual identification of the models on the Bazzite reference workstation remains to be validated. After confirming identification and local inference, the approved sequence is to integrate the external NVIDIA Nemotron API, then migrate the interface to React + TypeScript. Cloud, agents, multimodal and remote access remain future work.
 
 ## 1.3 Development phases
 
@@ -483,13 +483,13 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #29 | Residência de runtimes gerenciados | Merge e validação de reutilização, expiração e encerramento na referência |
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
 | #31 | Validação da responsividade do desktop | Planejado |
-| #32 | Fundação da interface gráfica | Prioridade aprovada |
+| #32 | Fundação da interface gráfica | Implementada; identificação dos modelos na Bazzite pendente |
 | #33 | Dashboard de hardware | Planejado |
 | #34 | Interface de chat com IA | Planejado |
 | #35 | Gerenciador de escalonamento e runtimes | Planejado |
 | #36 | Configurações e diagnósticos | Planejado |
 
-A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresentará apenas capacidades implementadas, preservando a segurança da API. React + TypeScript continua candidato, não dependência aprovada. Nuvem, agentes, multimodal e acesso remoto permanecem futuros.
+A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresentará apenas capacidades implementadas, preservando a segurança da API. A identificação visual dos modelos na estação Bazzite ainda precisa ser validada. Após confirmar identificação e inferência local, a sequência aprovada é integrar a API externa NVIDIA Nemotron e depois migrar a interface para React + TypeScript. Nuvem, agentes, multimodal e acesso remoto permanecem futuros.
 
 ## 2.3 Fases de desenvolvimento
 
