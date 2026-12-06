@@ -99,7 +99,7 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
 | #31 | Desktop responsiveness validation | Planned |
 | #32 | GUI foundation | Implemented; Bazzite model-identification check pending |
-| #33 | Hardware dashboard | Planned |
+| #33 | Hardware dashboard | Implemented; reference-workstation visual acceptance pending |
 | #34 | AI chat interface | Planned |
 | #35 | Scheduler and runtime manager | Planned |
 | #36 | Settings and diagnostics | Planned |
@@ -484,7 +484,7 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
 | #31 | Validação da responsividade do desktop | Planejado |
 | #32 | Fundação da interface gráfica | Implementada; identificação dos modelos na Bazzite pendente |
-| #33 | Dashboard de hardware | Planejado |
+| #33 | Dashboard de hardware | Implementado; aceitação visual na estação de referência pendente |
 | #34 | Interface de chat com IA | Planejado |
 | #35 | Gerenciador de escalonamento e runtimes | Planejado |
 | #36 | Configurações e diagnósticos | Planejado |

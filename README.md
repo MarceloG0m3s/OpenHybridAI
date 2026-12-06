@@ -172,7 +172,7 @@ cd OpenHybridAI
 
 For an already configured development environment, follow [MVP scope](docs/MVP_SCOPE.md) for storage paths, authorized model settings and local API startup. Run the unit suite with `PYTHONPATH=src python3 -m unittest discover -s tests -v`. Cloud is disabled; parallel admission is opt-in. Review the project documentation and open issues before use.
 
-For the local read-only GUI, see the [GUI operator guide](docs/GUI.md). Its Bazzite reference-workstation model-identification check is pending.
+For the local read-only GUI and hardware dashboard, see the [GUI operator guide](docs/GUI.md). Visual acceptance on the Bazzite reference workstation is pending.
 
 ## Contributing
 
@@ -337,7 +337,7 @@ cd OpenHybridAI
 
 Para um ambiente de desenvolvimento já configurado, siga o [escopo do MVP](docs/MVP_SCOPE.md) para caminhos de armazenamento, modelos autorizados e inicialização da API local. Execute a suíte com `PYTHONPATH=src python3 -m unittest discover -s tests -v`. Nuvem desativada; admissão paralela opcional. Consulte a documentação e as issues abertas antes do uso.
 
-Para usar a GUI local somente para leitura, consulte o [guia da interface](docs/GUI.md). A conferência de identificação dos modelos na estação Bazzite de referência ainda está pendente.
+Para usar a GUI local e o dashboard de hardware, consulte o [guia da interface](docs/GUI.md). A aceitação visual na estação Bazzite de referência ainda está pendente.
 
 ## Como contribuir
 
