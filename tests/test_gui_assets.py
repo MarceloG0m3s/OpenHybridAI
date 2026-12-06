@@ -15,7 +15,8 @@ class GUIAssetContractTests(unittest.TestCase):
 
     def test_gui_uses_only_same_origin_read_routes(self):
         requested_paths = re.findall(r"getJson\([\"']([^\"']+)[\"']\)", self.script)
-        self.assertCountEqual(requested_paths, ["/health", "/v1/runtimes"])
+        self.assertCountEqual(requested_paths, ["/health", "/v1/runtimes",
+                                                "/v1/system", "/v1/resources"])
         self.assertNotRegex(self.script, r"https?://")
         self.assertNotRegex(self.script, r"/v1/inference|method\s*:\s*[\"']POST")
 

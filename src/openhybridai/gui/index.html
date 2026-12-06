@@ -18,6 +18,7 @@
   <nav class="navigation" aria-label="Navegação principal">
     <a href="#overview" aria-current="page">Visão geral</a>
     <a href="#models">Modelos locais</a>
+    <a href="#hardware">Hardware</a>
   </nav>
   <main id="app" aria-live="polite">
     <section id="overview" aria-labelledby="overview-title">
@@ -40,6 +41,28 @@
       <h2 id="models-title">Modelos e runtimes</h2>
       <p class="muted">A disponibilidade não comprova inferência nem execução na GPU.</p>
       <div id="runtime-list" class="runtime-list"></div>
+    </section>
+    <section id="hardware" aria-labelledby="hardware-title" hidden>
+      <p class="eyebrow">ESTAÇÃO</p>
+      <h2 id="hardware-title">Hardware</h2>
+      <p class="muted">Leituras atuais da estação. Hardware detectado não significa inferência validada.</p>
+      <p class="checked-at">Última consulta: <time id="hardware-checked-at">—</time></p>
+      <div class="hardware-grid">
+        <section class="panel" aria-labelledby="inventory-title">
+          <p class="eyebrow">INVENTÁRIO</p>
+          <h3 id="inventory-title">Sistema e dispositivos</h3>
+          <div id="hardware-inventory" class="hardware-list" aria-live="polite">
+            <p class="empty-state">Consultando inventário…</p>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="telemetry-title">
+          <p class="eyebrow">TELEMETRIA</p>
+          <h3 id="telemetry-title">Uso atual de recursos</h3>
+          <div id="hardware-telemetry" class="hardware-list" aria-live="polite">
+            <p class="empty-state">Consultando telemetria…</p>
+          </div>
+        </section>
+      </div>
     </section>
   </main>
   <script type="module" src="/assets/app.js"></script>
