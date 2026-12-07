@@ -60,6 +60,10 @@ class GUIAssetContractTests(unittest.TestCase):
         self.assertNotIn("error.message", self.script)
         self.assertNotIn("runtime.error", self.script)
 
+    def test_navigation_wraps_on_narrow_screens(self):
+        navigation = self.styles.split(".navigation {", 1)[1].split("}", 1)[0]
+        self.assertIn("flex-wrap: wrap", navigation)
+
     def test_gui_views_support_direct_hash_navigation(self):
         self.assertIn('href="#overview"', self.html)
         self.assertIn('href="#models"', self.html)

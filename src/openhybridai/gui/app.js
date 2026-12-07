@@ -19,9 +19,9 @@ function routeValue(runtime, model) {
 }
 
 function routeLabel(runtime, model) {
-  if (runtime === "amd" && model === BOLT_MODEL) return "Nemotron 3.5 Bolt E4B — local AMD/ROCm";
+  if (runtime === "amd" && model === BOLT_MODEL) return "Nemotron Bolt E4B · AMD";
   const accelerator = runtime === "amd" ? "AMD/ROCm" : runtime === "nvidia" ? "NVIDIA/CUDA" : runtime;
-  if (model === QWEN_MODEL) return `Qwen3 4B — local ${accelerator}`;
+  if (model === QWEN_MODEL) return `Qwen3 4B · ${accelerator}`;
   const qwen = model.match(/^qwen3:(\d+(?:\.\d+)?b)(.*)$/i);
   const display = qwen ? `Qwen3 ${qwen[1]}${qwen[2].replaceAll("-", " ")}` : model;
   return `${display} — local ${accelerator}`;

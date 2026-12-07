@@ -64,7 +64,7 @@ select, textarea {
 }
 textarea { resize: vertical; }
 
-.navigation { display: flex; gap: .5rem; padding-bottom: 1.5rem; border-bottom: 1px solid #21303a; }
+.navigation { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: 1.5rem; border-bottom: 1px solid #21303a; }
 .navigation a { padding: .55rem .8rem; text-decoration: none; color: #b8c7d1; }
 .navigation a[aria-current="page"] { color: #eafff9; background: #173d39; border-color: #28796f; }
 
