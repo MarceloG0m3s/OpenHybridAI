@@ -188,6 +188,27 @@ class OllamaClientTests(unittest.TestCase):
                     client.generate(MODEL, "hi", keep_alive_seconds=value)
             request.assert_not_called()
 
+    def test_generation_options_are_forwarded_to_ollama(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        responses = [{"version": "0.40.19"}, {"models": [{"name": MODEL}]},
+                     {"details": {"format": "gguf"}},
+                     {"done": True, "model": MODEL, "response": "ok"}]
+        with patch.object(client, "_request", side_effect=responses) as request:
+            self.assertEqual(client.generate(MODEL, "hi", num_ctx=8192,
+                                             num_predict=512), "ok")
+        self.assertEqual(request.call_args.args[1]["options"],
+                         {"num_ctx": 8192, "num_predict": 512})
+
+    def test_invalid_generation_options_never_call_backend(self):
+        client = OllamaClient(allowed_models=[MODEL])
+        with patch.object(client, "_request") as request:
+            for name, values in (("num_ctx", (255, 32769, True, 1.5)),
+                                 ("num_predict", (0, 2049, True, 1.5))):
+                for value in values:
+                    with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                        client.generate(MODEL, "hi", **{name: value})
+            request.assert_not_called()
+
     def test_oversized_response(self):
         client = OllamaClient()
         with patch("openhybridai.runtime.http.client.HTTPConnection") as connection:

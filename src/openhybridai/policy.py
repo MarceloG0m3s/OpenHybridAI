@@ -1,4 +1,4 @@
-"""MVP execution policy: local execution only."""
+"""Explicit execution policy for local inference and approved NVIDIA requests."""
 
 from dataclasses import dataclass
 
@@ -17,9 +17,15 @@ class PolicyEngine:
             return PolicyDecision(
                 True, "local", "Local execution is permitted by the MVP policy."
             )
+        if (normalized == "nvidia-api" and workload_category == "text-generation"
+                and user_approved is True):
+            return PolicyDecision(
+                True, normalized,
+                "This text-generation request was explicitly approved for NVIDIA.",
+            )
         return PolicyDecision(
             False,
             normalized or "unknown",
-            "Remote execution is not implemented in this MVP. "
-            "No workload may be sent to a cloud provider.",
+            "Remote execution is not implemented for this provider or workload "
+            "without explicit approval.",
         )

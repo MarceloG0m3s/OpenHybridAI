@@ -13,12 +13,36 @@ class GUIAssetContractTests(unittest.TestCase):
         cls.script = (GUI_DIR / "app.js").read_text(encoding="utf-8")
         cls.styles = (GUI_DIR / "app.css").read_text(encoding="utf-8")
 
-    def test_gui_uses_only_same_origin_read_routes(self):
+    def test_gui_uses_only_same_origin_api_routes(self):
         requested_paths = re.findall(r"getJson\([\"']([^\"']+)[\"']\)", self.script)
         self.assertCountEqual(requested_paths, ["/health", "/v1/runtimes",
-                                                "/v1/system", "/v1/resources"])
+                                                "/v1/runtimes", "/v1/runtimes",
+                                                "/v1/system", "/v1/resources",
+                                                "/v1/chat/status", "/v1/settings/nvidia"])
         self.assertNotRegex(self.script, r"https?://")
-        self.assertNotRegex(self.script, r"/v1/inference|method\s*:\s*[\"']POST")
+        self.assertIn('"/v1/inference"', self.script)
+        self.assertIn('"/v1/nvidia/chat"', self.script)
+        self.assertIn('"/v1/settings/nvidia"', self.script)
+        storage_calls = re.findall(r"localStorage\.(?:getItem|setItem)\(([^)]*)", self.script)
+        self.assertTrue(storage_calls)
+        self.assertTrue(all("chat-prompt" not in call for call in storage_calls))
+
+    def test_remote_chat_confirms_before_sending_prompt(self):
+        confirmation = self.script.index("window.confirm(")
+        request = self.script.index('fetch(remote ? "/v1/nvidia/chat"')
+        self.assertLess(confirmation, request)
+        self.assertIn("confirmed: true", self.script)
+
+    def test_automatic_priority_excludes_bolt_and_bolt_is_amd_only(self):
+        priority = self.script.split("function chatPriority() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("route.model !== BOLT_MODEL", priority)
+        self.assertIn("runtime !== \"amd\"", self.script)
+        self.assertIn("status?.bolt?.authorized !== true", self.script)
+
+    def test_gui_never_exposes_key_or_backend_error_details(self):
+        self.assertIn('type="password"', self.html)
+        self.assertNotIn("error.message", self.script)
+        self.assertNotIn("result.error", self.script)
 
     def test_gui_normalizes_runtime_status_and_model_aliases(self):
         self.assertIn("function normalizeRuntimeCatalog", self.script)

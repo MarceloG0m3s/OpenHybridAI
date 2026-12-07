@@ -189,11 +189,16 @@ class OllamaClient:
                 "reported_model_count": len(models), "omitted_model_count": omitted,
                 "models": entries, "total_reported_vram_bytes": total}
 
-    def generate(self, model: str, prompt: str, *, before_send=None, keep_alive_seconds=None) -> str:
+    def generate(self, model: str, prompt: str, *, before_send=None,
+                 keep_alive_seconds=None, num_ctx=None, num_predict=None) -> str:
         self.validation_key = None
         self.last_metrics = None
         if keep_alive_seconds is not None and not valid_keep_alive_seconds(keep_alive_seconds):
             raise ValueError("keep_alive_seconds must be an integer from 1 to 300.")
+        if num_ctx is not None and (type(num_ctx) is not int or not 256 <= num_ctx <= 32768):
+            raise ValueError("num_ctx must be an integer from 256 to 32768.")
+        if num_predict is not None and (type(num_predict) is not int or not 1 <= num_predict <= 2048):
+            raise ValueError("num_predict must be an integer from 1 to 2048.")
         if not local_model_name(model):
             raise ValueError("An explicit local model name:tag is required.")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -211,6 +216,13 @@ class OllamaClient:
                 or details.get("format") != "gguf"):
             raise OllamaError("Model metadata does not identify a local GGUF model.")
         payload = {"model": model, "prompt": prompt, "stream": False}
+        options = {}
+        if num_ctx is not None:
+            options["num_ctx"] = num_ctx
+        if num_predict is not None:
+            options["num_predict"] = num_predict
+        if options:
+            payload["options"] = options
         if keep_alive_seconds is not None:
             payload["keep_alive"] = keep_alive_seconds
         if before_send is None:
