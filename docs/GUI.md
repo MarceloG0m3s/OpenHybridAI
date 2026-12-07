@@ -4,9 +4,9 @@
 
 ### Start and navigate
 
-In a configured development environment, start the local API as described in [MVP scope](MVP_SCOPE.md), then open <http://127.0.0.1:8765/> in a browser on the same machine. **Overview** reads local API health, **Local models** lists the runtime catalog, and **Hardware** shows discovered devices and current resource readings. Use **Refresh status** to fetch the latest snapshot. The `#overview`, `#models`, and `#hardware` links can be opened directly.
+In a configured development environment, start the local API as described in [MVP scope](MVP_SCOPE.md), then open <http://127.0.0.1:8765/> in a browser on the same machine. **Overview** reads local API health, **Local models** lists the runtime catalog, **Conversation** offers local inference and the explicitly confirmed NVIDIA hosted route, **API integration** stores the NVIDIA key on the local server, and **Hardware** shows discovered devices and current resource readings. Use **Refresh status** to fetch the latest snapshot. The `#overview`, `#models`, `#chat`, `#integrations`, and `#hardware` links can be opened directly.
 
-The GUI is served by the loopback-only API and uses same-origin GET requests to `/health`, `/v1/runtimes`, `/v1/system`, and `/v1/resources`. It does not send prompts, run inference, change runtime settings, contact cloud services, or load external assets.
+The GUI is served by the loopback-only API and uses same-origin requests. Overview and hardware use read-only GET routes. Chat submits each prompt independently to the selected local runtime or, after a separate confirmation for every message, to NVIDIA's hosted Nemotron 3 Ultra endpoint. The API integration page sends the NVIDIA key only to the local server; the browser receives only configured/not-configured status. No conversation history is persisted, and no local fallback occurs after a hosted request fails.
 
 ### Read the status correctly
 
@@ -19,15 +19,15 @@ The GUI is served by the loopback-only API and uses same-origin GET requests to 
 
 The Hardware view separates discovered device identity from current telemetry. CPU and GPU usage, memory, temperatures, and power are shown only when the API returns valid readings. Missing readings stay **Unknown**; a partial or unavailable GPU telemetry source is labeled accordingly. A detected GPU is not proof of working or validated inference. Local executable paths and raw backend errors are not displayed.
 
-This first GUI step is for identifying the existing local models and runtimes. The next validation step is to test local inference. After identification and local inference are confirmed, the next planned step is to design and integrate the NVIDIA Nemotron external API. React + TypeScript migration follows that integration. Those steps are not part of this GUI and are not available yet.
+The chat supports explicit local runtime selection and automatic selection from a browser-stored local priority list. The priority list never includes hosted inference. See [Nemotron chat setup](NEMOTRON_CHAT.md) for model behavior, key handling, and validation limits. The page is still a small HTML, CSS, and JavaScript interface; the planned React migration is a separate future task.
 
 ## Português (Brasil)
 
 ### Iniciar e navegar
 
-Em um ambiente de desenvolvimento configurado, inicie a API local conforme o [escopo do MVP](MVP_SCOPE.md) e abra <http://127.0.0.1:8765/> em um navegador na mesma máquina. **Visão geral** consulta a saúde da API local, **Modelos locais** lista o catálogo de runtimes e **Hardware** mostra dispositivos detectados e leituras atuais de recursos. Use **Atualizar status** para buscar uma nova leitura. Os endereços `#overview`, `#models` e `#hardware` podem ser abertos diretamente.
+Em um ambiente de desenvolvimento configurado, inicie a API local conforme o [escopo do MVP](MVP_SCOPE.md) e abra <http://127.0.0.1:8765/> em um navegador na mesma máquina. **Visão geral** consulta a saúde da API local, **Modelos locais** lista o catálogo de runtimes, **Conversa** oferece inferência local e a rota hospedada NVIDIA com confirmação explícita, **Integração API** salva a chave NVIDIA no servidor local, e **Hardware** mostra dispositivos detectados e leituras atuais de recursos. Use **Atualizar status** para buscar uma nova leitura. Os endereços `#overview`, `#models`, `#chat`, `#integrations` e `#hardware` podem ser abertos diretamente.
 
-A GUI é servida pela API restrita a loopback e usa somente solicitações GET da mesma origem para `/health`, `/v1/runtimes`, `/v1/system` e `/v1/resources`. Ela não envia prompts, executa inferências, altera configurações de runtimes, acessa serviços de nuvem nem carrega recursos externos.
+A GUI é servida pela API restrita a loopback e usa solicitações da mesma origem. Visão geral e hardware consultam rotas GET somente de leitura. A conversa envia cada prompt de forma independente ao runtime local selecionado ou, após confirmação separada para cada mensagem, ao endpoint hospedado Nemotron 3 Ultra da NVIDIA. A página de integração envia a chave NVIDIA apenas ao servidor local; o navegador recebe somente o status configurada/não configurada. O histórico da conversa não é persistido e não há fallback local quando uma solicitação hospedada falha.
 
 ### Interpretar o status
 
@@ -40,4 +40,4 @@ A GUI é servida pela API restrita a loopback e usa somente solicitações GET d
 
 A tela Hardware separa a identidade dos dispositivos detectados da telemetria atual. Uso de CPU/GPU, memória, temperaturas e potência só aparecem quando a API retorna leituras válidas. Leituras ausentes permanecem **Desconhecidas**; telemetria parcial ou indisponível da GPU é identificada como tal. Detectar uma GPU não comprova inferência funcional ou validada. Caminhos de executáveis locais e erros brutos do backend não são exibidos.
 
-Esta primeira etapa da GUI serve para identificar os modelos e runtimes locais existentes. A próxima validação é testar a inferência local. Depois de confirmar a identificação e a inferência local, o próximo passo planejado é projetar e integrar a API externa NVIDIA Nemotron. A migração para React + TypeScript vem depois dessa integração. Essas etapas ainda não fazem parte desta GUI nem estão disponíveis.
+A conversa oferece seleção explícita de runtime local e seleção automática por uma lista de prioridade local salva neste navegador. A lista de prioridade nunca inclui inferência hospedada. Consulte [configuração da conversa Nemotron](NEMOTRON_CHAT.md) para entender o comportamento dos modelos, o armazenamento da chave e os limites de validação. A interface ainda usa HTML, CSS e JavaScript; a migração planejada para React é uma tarefa futura separada.

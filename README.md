@@ -92,7 +92,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | Local inference | Connect to local runtimes such as Ollama and llama.cpp | Ollama public path; experimental llama.cpp CUDA/Vulkan native Unix validated on reference workstation |
 | Workload classification | Identify task category, requirements, and priority | Initial priority/category contract |
 | Workload scheduling | Select, defer, queue, pause, and resume eligible tasks | Implemented; concurrency experimental |
-| Hybrid/cloud policy | Apply category permissions and explicit spending limits | NVIDIA Nemotron text path implemented with explicit confirmation; validation pending; other cloud execution disabled |
+| Hybrid/cloud policy | Apply category permissions and explicit spending limits | NVIDIA Nemotron text path implemented and live endpoint checked with per-request confirmation; other cloud execution disabled |
 | Desktop protection | Prioritize interactive use and manage background workloads | Experimental, opt-in |
 | Storage and persistence | Separate application state from large AI assets | Implemented |
 | Observability | Report decisions, workload activity, and resource information | Implemented |
@@ -101,7 +101,7 @@ Ollama remains the default public runtime. The internal llama.cpp adapter and na
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
 
-The Nemotron chat integration is implemented in code: Bolt runs only through the explicitly configured local AMD Ollama runtime, while Nemotron 3 Ultra uses NVIDIA's hosted API after per-request confirmation. See [Nemotron chat setup](docs/NEMOTRON_CHAT.md) for prerequisites and limits; reference-workstation validation remains pending.
+The Nemotron chat integration is implemented in code: Bolt runs only through the explicitly configured local AMD Ollama runtime, while Nemotron 3 Ultra uses NVIDIA's hosted API after per-request confirmation. Local Bolt/Qwen routes were checked on the reference runtimes, and a live request to NVIDIA's fixed hosted endpoint succeeded using the locally stored key. See [Nemotron chat setup](docs/NEMOTRON_CHAT.md) for prerequisites and limits; manual acceptance in the regular browser on the Bazzite reference workstation remains pending.
 
 ## Storage direction
 
@@ -259,7 +259,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Ollama público; llama.cpp CUDA/Vulkan experimental via Unix nativo validado na estação de referência |
 | Classificação de tarefas | Identificar categoria, requisitos e prioridade | Contrato inicial de prioridade/categoria |
 | Escalonamento de tarefas | Selecionar, adiar, enfileirar, pausar e retomar tarefas elegíveis | Implementado; concorrência experimental |
-| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Caminho NVIDIA Nemotron implementado com confirmação explícita; validação pendente; demais execuções em nuvem desativadas |
+| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Caminho NVIDIA Nemotron implementado e endpoint ao vivo conferido com confirmação por envio; demais execuções em nuvem desativadas |
 | Proteção do desktop | Priorizar o uso interativo e gerenciar tarefas em segundo plano | Experimental, opcional |
 | Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
 | Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
@@ -268,7 +268,7 @@ Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp 
 
 Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
 
-A integração da conversa Nemotron está implementada no código: o Bolt executa somente pelo runtime Ollama AMD configurado explicitamente, enquanto o Nemotron 3 Ultra usa a API hospedada da NVIDIA após confirmação por envio. Consulte [configuração da conversa Nemotron](docs/NEMOTRON_CHAT.md) para pré-requisitos e limites; a validação na estação de referência continua pendente.
+A integração da conversa Nemotron está implementada no código: o Bolt executa somente pelo runtime Ollama AMD configurado explicitamente, enquanto o Nemotron 3 Ultra usa a API hospedada da NVIDIA após confirmação por envio. As rotas locais Bolt/Qwen foram conferidas nos runtimes de referência, e uma solicitação ao endpoint hospedado fixo da NVIDIA foi concluída com a chave salva localmente. Consulte [configuração da conversa Nemotron](docs/NEMOTRON_CHAT.md) para pré-requisitos e limites; a aceitação manual no navegador habitual da estação Bazzite continua pendente.
 
 ## Direção do armazenamento
 
