@@ -17,15 +17,15 @@ Deliver the smallest usable local-first foundation for a Linux AI workstation. T
 - Capability reporting that distinguishes detected, available, and validated states.
 - One local inference runtime adapter, initially Ollama, subject to validation on the reference workstation.
 - Workload metadata and conservative foreground/background prioritization.
-- A local-only execution policy. Cloud execution is disabled and unsupported in this MVP.
+- Local-first execution plus an explicitly confirmed NVIDIA Nemotron text API path. Other cloud providers, paid execution and automatic remote routing are disabled and unsupported in this MVP.
 - A loopback-only local HTTP API and command-line interface.
-- A read-only loopback GUI for local runtime status, hardware inventory, and best-effort resource telemetry.
+- A loopback GUI with read-only runtime/hardware dashboards, temporary chat, and explicit local API credential settings.
 - Persistent application configuration, SQLite operational events, and inspectable diagnostics.
 - Configurable application state and AI asset locations.
 
 ## 3. Explicit non-goals
 
-- Cloud providers, paid execution, or automatic remote fallback.
+- Other cloud providers, paid execution, persistent conversation history, or automatic remote fallback.
 - Remote access or network exposure of the local API.
 - Shared VRAM, automatic model sharding, or cooperative execution across AMD and NVIDIA GPUs.
 - Automatic driver installation, kernel changes, overclocking, formatting, partitioning, or destructive storage operations.
@@ -58,13 +58,13 @@ Limitations: checks are point-in-time, not a guarantee against sudden device fai
 
 ### Local inference security
 
-Use a trusted loopback Ollama service with cloud disabled. In the local config.json, explicitly authorize installed GGUF models, for example:
+Use a trusted loopback Ollama service. The only remote exception is a separate NVIDIA Nemotron request after explicit per-request confirmation in the GUI; other cloud execution remains disabled. In the local config.json, explicitly authorize installed GGUF models, for example:
 
 ```json
 {"ollama":{"base_url":"http://127.0.0.1:11434","allowed_models":["qwen3:4b-instruct-2507-q4_K_M"]}}
 ```
 
-The default allowlist is empty. Only explicit simple name:tag entries are supported. Direct literal loopback HTTP connections bypass proxies and never follow redirects. Model listing and metadata are checked before sending prompts, and completed matching nonempty responses are required for historical endpoint/version validation. Use --prompt-stdin rather than --prompt for sensitive text (avoid embedding secrets in shell history). The API accepts only numeric loopback Host headers, rejects browser Origin headers and non-JSON inference, limits active handlers to eight and concurrent inference to one per API process. Excess connections can be closed. Metadata requests use a five-second socket timeout; generation uses 300 seconds, not an absolute wall-clock deadline.
+The default allowlist is empty. Only explicit simple name:tag entries are supported. Direct literal loopback HTTP connections bypass proxies and never follow redirects. Model listing and metadata are checked before sending prompts, and completed matching nonempty responses are required for historical endpoint/version validation. Use --prompt-stdin rather than --prompt for sensitive text (avoid embedding secrets in shell history). The API accepts only numeric loopback Host headers, accepts browser Origin only when it exactly matches its own HTTP origin, rejects non-JSON inference, limits active handlers to eight and concurrent inference to one per API process. Excess connections can be closed. Metadata requests use a five-second socket timeout; generation uses 300 seconds, not an absolute wall-clock deadline.
 
 Limitations: trust the local service and its configuration; model names and metadata do not cryptographically authenticate model weights, and model replacement between checks is possible. This is not an outbound network sandbox, authentication system, or global scheduler. Direct Ollama access and other CLI processes are outside the API concurrency limit. Historical validation does not attest GPU execution or current hardware identity, and can become stale after runtime replacement at the same endpoint/version. No new host changes are required by this patch.
 
@@ -261,15 +261,15 @@ Entregar a menor base utilizável local-first para uma estação Linux voltada �
 - Relato de capacidades diferenciando os estados identificado, disponível e validado.
 - Um adaptador de runtime de inferência local, inicialmente Ollama, sujeito à validação na estação de referência.
 - Metadados de tarefas e priorização conservadora entre primeiro plano e segundo plano.
-- Política de execução exclusivamente local. A execução em nuvem permanece desabilitada e não suportada neste MVP.
+- Execução local-first e caminho de texto para API NVIDIA Nemotron com confirmação explícita por envio. Outros provedores, execução paga e roteamento remoto automático permanecem desabilitados e não suportados neste MVP.
 - API HTTP local, limitada ao loopback, e interface de linha de comando.
-- GUI somente para leitura, limitada ao loopback, para status de runtimes, inventário de hardware e telemetria aproximada de recursos.
+- GUI loopback com dashboards somente para leitura de runtimes/hardware, conversa temporária e configurações explícitas de credenciais da API local.
 - Configuração persistente, eventos operacionais em SQLite e diagnósticos verificáveis.
 - Locais configuráveis para estado da aplicação e ativos de IA.
 
 ## 3. Fora do escopo explícito
 
-- Provedores de nuvem, execução paga ou fallback remoto automático.
+- Outros provedores de nuvem, execução paga, histórico persistente de conversa ou fallback remoto automático.
 - Acesso remoto ou exposição da API local à rede.
 - VRAM compartilhada, divisão automática de modelos ou execução cooperativa entre GPUs AMD e NVIDIA.
 - Instalação automática de drivers, alterações no kernel, overclock, formatação, particionamento ou operações destrutivas de armazenamento.
@@ -302,13 +302,13 @@ Limitações: as verificações são pontuais, não garantem proteção contra f
 
 ### Segurança da inferência local
 
-Use um serviço Ollama confiável no loopback, com a nuvem desabilitada. No config.json local, autorize explicitamente os modelos GGUF instalados, por exemplo:
+Use um serviço Ollama confiável no loopback. A única exceção remota é uma solicitação separada à NVIDIA Nemotron após confirmação explícita por envio na GUI; as demais execuções em nuvem continuam desativadas. No config.json local, autorize explicitamente os modelos GGUF instalados, por exemplo:
 
 ```json
 {"ollama":{"base_url":"http://127.0.0.1:11434","allowed_models":["qwen3:4b-instruct-2507-q4_K_M"]}}
 ```
 
-A lista de autorização padrão é vazia. Apenas nomes simples explícitos nome:tag são aceitos. Conexões HTTP diretas com endereços literais de loopback ignoram proxies e não seguem redirecionamentos. A lista e os metadados dos modelos são verificados antes do envio de prompts; respostas concluídas, correspondentes ao modelo e não vazias são necessárias para a validação histórica por endpoint e versão. Use --prompt-stdin em vez de --prompt para textos sensíveis (evite inserir segredos no histórico do shell). A API aceita somente cabeçalhos Host de loopback numérico, rejeita cabeçalhos Origin de navegadores e inferência sem JSON, limita os handlers ativos a oito e a inferência concorrente a uma por processo da API. Conexões excedentes podem ser encerradas. Solicitações de metadados usam timeout de socket de cinco segundos; a geração usa 300 segundos, não um prazo absoluto.
+A lista de autorização padrão é vazia. Apenas nomes simples explícitos nome:tag são aceitos. Conexões HTTP diretas com endereços literais de loopback ignoram proxies e não seguem redirecionamentos. A lista e os metadados dos modelos são verificados antes do envio de prompts; respostas concluídas, correspondentes ao modelo e não vazias são necessárias para a validação histórica por endpoint e versão. Use --prompt-stdin em vez de --prompt para textos sensíveis (evite inserir segredos no histórico do shell). A API aceita somente cabeçalhos Host de loopback numérico, aceita Origin do navegador somente quando corresponde exatamente à própria origem HTTP, rejeita inferência sem JSON, limita os handlers ativos a oito e a inferência concorrente a uma por processo da API. Conexões excedentes podem ser encerradas. Solicitações de metadados usam timeout de socket de cinco segundos; a geração usa 300 segundos, não um prazo absoluto.
 
 Limitações: confie no serviço local e em sua configuração; nomes e metadados não autenticam criptograficamente os pesos, e o modelo pode ser substituído entre verificações. Isso não é um isolamento de rede de saída, sistema de autenticação ou escalonador global. Acesso direto ao Ollama e outros processos CLI estão fora do limite de concorrência da API. A validação histórica não comprova execução na GPU nem a identidade atual do hardware e pode ficar desatualizada após substituição do runtime no mesmo endpoint e versão. Esta alteração não exige novas mudanças no sistema hospedeiro.
 

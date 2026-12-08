@@ -92,7 +92,7 @@ The architecture separates system discovery, capability reporting, workload clas
 | Local inference | Connect to local runtimes such as Ollama and llama.cpp | Ollama public path; experimental llama.cpp CUDA/Vulkan native Unix validated on reference workstation |
 | Workload classification | Identify task category, requirements, and priority | Initial priority/category contract |
 | Workload scheduling | Select, defer, queue, pause, and resume eligible tasks | Implemented; concurrency experimental |
-| Hybrid/cloud policy | Apply category permissions and explicit spending limits | Local-only denial implemented; cloud planned |
+| Hybrid/cloud policy | Apply category permissions and explicit spending limits | NVIDIA Nemotron text path implemented and live endpoint checked with per-request confirmation; other cloud execution disabled |
 | Desktop protection | Prioritize interactive use and manage background workloads | Experimental, opt-in |
 | Storage and persistence | Separate application state from large AI assets | Implemented |
 | Observability | Report decisions, workload activity, and resource information | Implemented |
@@ -100,6 +100,8 @@ The architecture separates system discovery, capability reporting, workload clas
 Ollama remains the default public runtime. The internal llama.cpp adapter and native Unix socket transport were validated on the reference RTX 2060 (CUDA) and RX 6800 (Vulkan); the managed catalog was validated in PR #23. Opt-in explicit sequential managed API inference was validated on both reference GPUs in [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); optional persistent CUDA compilation cache is experimental, with reference standalone results and integrated CUDA cold/warm validation completed on reference RTX 2060; legacy automatic routing stays Ollama-only and direct CLI generation is blocked while managed execution is enabled. LiteLLM remains a candidate. An experimental four-runtime benchmark and opt-in inference metrics are available; reference physical benchmark completed (see [MVP scope](docs/MVP_SCOPE.md)).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical proposal.
+
+The Nemotron chat integration is implemented in code: Bolt runs only through the explicitly configured local AMD Ollama runtime, while Nemotron 3 Ultra uses NVIDIA's hosted API after per-request confirmation. Local Bolt/Qwen routes were checked on the reference runtimes, and a live request to NVIDIA's fixed hosted endpoint succeeded using the locally stored key. See [Nemotron chat setup](docs/NEMOTRON_CHAT.md) for prerequisites and limits; manual acceptance in the regular browser on the Bazzite reference workstation remains pending.
 
 ## Storage direction
 
@@ -172,9 +174,9 @@ git clone https://github.com/MarceloG0m3s/OpenHybridAI.git
 cd OpenHybridAI
 ```
 
-For an already configured development environment, follow [MVP scope](docs/MVP_SCOPE.md) for storage paths, authorized model settings and local API startup. Run the unit suite with `PYTHONPATH=src python3 -m unittest discover -s tests -v`. Cloud is disabled; parallel admission is opt-in. Review the project documentation and open issues before use.
+For an already configured development environment, follow [MVP scope](docs/MVP_SCOPE.md) for storage paths, authorized model settings and local API startup. Run the unit suite with `PYTHONPATH=src python3 -m unittest discover -s tests -v`. The Nemotron cloud path requires an NVIDIA key and per-request confirmation; other cloud execution remains disabled. Parallel admission is opt-in. Review the project documentation and open issues before use.
 
-For the local read-only GUI and hardware dashboard, see the [GUI operator guide](docs/GUI.md). Visual acceptance on the Bazzite reference workstation is pending.
+For the loopback GUI and hardware dashboard, see the [GUI operator guide](docs/GUI.md). Dashboard data remains read-only; chat and NVIDIA key settings use separate explicit actions. Visual acceptance on the Bazzite reference workstation is pending.
 
 ## Contributing
 
@@ -259,7 +261,7 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 | Inferência local | Conectar a runtimes locais como Ollama e llama.cpp | Ollama público; llama.cpp CUDA/Vulkan experimental via Unix nativo validado na estação de referência |
 | Classificação de tarefas | Identificar categoria, requisitos e prioridade | Contrato inicial de prioridade/categoria |
 | Escalonamento de tarefas | Selecionar, adiar, enfileirar, pausar e retomar tarefas elegíveis | Implementado; concorrência experimental |
-| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Bloqueio local-only implementado; nuvem planejada |
+| Políticas híbridas/nuvem | Aplicar permissões por categoria e limites explícitos de gastos | Caminho NVIDIA Nemotron implementado e endpoint ao vivo conferido com confirmação por envio; demais execuções em nuvem desativadas |
 | Proteção do desktop | Priorizar o uso interativo e gerenciar tarefas em segundo plano | Experimental, opcional |
 | Armazenamento e persistência | Separar o estado da aplicação dos ativos grandes de IA | Implementado |
 | Observabilidade | Apresentar decisões, atividade das tarefas e informações de recursos | Implementado |
@@ -267,6 +269,8 @@ A arquitetura separa descoberta do sistema, registro de capacidades, classifica�
 Ollama continua sendo o runtime público padrão. O adaptador interno llama.cpp e o transporte nativo por socket Unix foram validados na RTX 2060 (CUDA) e RX 6800 (Vulkan) de referência; o catálogo gerenciado foi validado no PR #23. Inferência gerenciada explícita e sequencial pela API foi validada nas duas GPUs de referência no [PR #24](https://github.com/MarceloG0m3s/OpenHybridAI/pull/24#issuecomment-7296224579); cache persistente de compilação CUDA opcional é experimental, com resultados isolados de referência e validação integrada CUDA frio/aquecido concluída na RTX 2060 de referência; roteamento automático legado permanece somente Ollama e geração direta pela CLI é bloqueada enquanto execução gerenciada estiver habilitada. LiteLLM permanece candidato. Benchmark experimental de quatro runtimes e métricas opcionais de inferência disponíveis; benchmark físico de referência concluído (consulte [escopo do MVP](docs/MVP_SCOPE.md)).
 
 Consulte [ARCHITECTURE.md](ARCHITECTURE.md) para conhecer a proposta técnica completa.
+
+A integração da conversa Nemotron está implementada no código: o Bolt executa somente pelo runtime Ollama AMD configurado explicitamente, enquanto o Nemotron 3 Ultra usa a API hospedada da NVIDIA após confirmação por envio. As rotas locais Bolt/Qwen foram conferidas nos runtimes de referência, e uma solicitação ao endpoint hospedado fixo da NVIDIA foi concluída com a chave salva localmente. Consulte [configuração da conversa Nemotron](docs/NEMOTRON_CHAT.md) para pré-requisitos e limites; a aceitação manual no navegador habitual da estação Bazzite continua pendente.
 
 ## Direção do armazenamento
 
@@ -339,9 +343,9 @@ git clone https://github.com/MarceloG0m3s/OpenHybridAI.git
 cd OpenHybridAI
 ```
 
-Para um ambiente de desenvolvimento já configurado, siga o [escopo do MVP](docs/MVP_SCOPE.md) para caminhos de armazenamento, modelos autorizados e inicialização da API local. Execute a suíte com `PYTHONPATH=src python3 -m unittest discover -s tests -v`. Nuvem desativada; admissão paralela opcional. Consulte a documentação e as issues abertas antes do uso.
+Para um ambiente de desenvolvimento já configurado, siga o [escopo do MVP](docs/MVP_SCOPE.md) para caminhos de armazenamento, modelos autorizados e inicialização da API local. Execute a suíte com `PYTHONPATH=src python3 -m unittest discover -s tests -v`. O caminho Nemotron em nuvem exige uma chave NVIDIA e confirmação por envio; as demais execuções em nuvem continuam desativadas. Admissão paralela opcional. Consulte a documentação e as issues abertas antes do uso.
 
-Para usar a GUI local e o dashboard de hardware, consulte o [guia da interface](docs/GUI.md). A aceitação visual na estação Bazzite de referência ainda está pendente.
+Para usar a GUI loopback e o dashboard de hardware, consulte o [guia da interface](docs/GUI.md). Os dados do dashboard continuam somente para leitura; conversa e configurações da chave NVIDIA usam ações explícitas separadas. A aceitação visual na estação Bazzite de referência ainda está pendente.
 
 ## Como contribuir
 

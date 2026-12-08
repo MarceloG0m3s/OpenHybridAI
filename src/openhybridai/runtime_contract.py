@@ -63,4 +63,6 @@ class LocalRuntimeAdapter(Protocol):
         self, model: str, prompt: str, *,
         before_send: Callable[[], None] | None = None,
         keep_alive_seconds: int | None = None,
+        num_ctx: int | None = None,
+        num_predict: int | None = None,
     ) -> str: ...

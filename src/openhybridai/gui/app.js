@@ -6,6 +6,109 @@ const UNKNOWN_CATALOG = [{
   state: "unknown",
   models: [],
 }];
+const BOLT_MODEL = "nemotron-3.5-bolt:e4b-q4_K_M";
+const QWEN_MODEL = "qwen3:4b-instruct-2507-q4_K_M";
+const PRIORITY_STORAGE_KEY = "openhybridai.chat.local-priority.v1";
+let LOCAL_CHAT_ROUTES = [];
+
+function routeValue(runtime, model) {
+  if (runtime === "amd" && model === BOLT_MODEL) return "bolt-amd";
+  if (runtime === "amd" && model === QWEN_MODEL) return "qwen-amd";
+  if (runtime === "nvidia" && model === QWEN_MODEL) return "qwen-nvidia";
+  return `local:${runtime}:${model}`;
+}
+
+function routeLabel(runtime, model) {
+  if (runtime === "amd" && model === BOLT_MODEL) return "Nemotron Bolt E4B · AMD";
+  const accelerator = runtime === "amd" ? "AMD/ROCm" : runtime === "nvidia" ? "NVIDIA/CUDA" : runtime;
+  if (model === QWEN_MODEL) return `Qwen3 4B · ${accelerator}`;
+  const qwen = model.match(/^qwen3:(\d+(?:\.\d+)?b)(.*)$/i);
+  const display = qwen ? `Qwen3 ${qwen[1]}${qwen[2].replaceAll("-", " ")}` : model;
+  return `${display} — local ${accelerator}`;
+}
+
+function buildLocalChatRoutes(payload, status) {
+  const runtimes = isRecord(payload?.runtimes) ? payload.runtimes : {};
+  const routes = [];
+  for (const [runtime, info] of Object.entries(runtimes)) {
+    if (!isRecord(info) || info.state !== "available" || !Array.isArray(info.authorized_models)) continue;
+    for (const model of info.authorized_models) {
+      if (typeof model !== "string" || !model.trim()
+          || (model === BOLT_MODEL
+            && (runtime !== "amd" || status?.bolt?.authorized !== true))) continue;
+      routes.push({ value: routeValue(runtime, model), runtime, model, label: routeLabel(runtime, model) });
+    }
+  }
+  return routes.sort((left, right) => left.runtime.localeCompare(right.runtime)
+    || left.model.localeCompare(right.model));
+}
+
+function chatPriority() {
+  const automaticRoutes = LOCAL_CHAT_ROUTES.filter((route) => route.model !== BOLT_MODEL);
+  let saved = [];
+  try {
+    const value = JSON.parse(window.localStorage.getItem(PRIORITY_STORAGE_KEY) ?? "[]");
+    if (Array.isArray(value)) saved = value.filter((item) => automaticRoutes.some((route) => route.value === item));
+  } catch (_error) {
+    saved = [];
+  }
+  return [...new Set(saved), ...automaticRoutes.map((route) => route.value)
+    .filter((value) => !saved.includes(value))];
+}
+
+function runtimeHasModel(payload, route) {
+  const runtime = payload?.runtimes?.[route.runtime];
+  return isRecord(runtime) && runtime.state === "available"
+    && Array.isArray(runtime.authorized_models) && runtime.authorized_models.includes(route.model);
+}
+
+function renderChatPriority() {
+  const list = document.getElementById("chat-priority-list");
+  if (!list) return;
+  const order = chatPriority();
+  list.replaceChildren();
+  order.forEach((value, index) => {
+    const route = LOCAL_CHAT_ROUTES.find((item) => item.value === value);
+    if (!route) return;
+    const item = element("li", "", route.label);
+    const controls = element("span", "priority-controls");
+    for (const [direction, label, disabled] of [
+      ["up", "↑", index === 0], ["down", "↓", index === order.length - 1],
+    ]) {
+      const button = element("button", "", label);
+      button.type = "button";
+      button.disabled = disabled;
+      button.setAttribute("aria-label", `${direction === "up" ? "Subir" : "Descer"} ${route.label} na prioridade`);
+      button.addEventListener("click", () => {
+        const next = [...chatPriority()];
+        const target = direction === "up" ? index - 1 : index + 1;
+        [next[index], next[target]] = [next[target], next[index]];
+        try { window.localStorage.setItem(PRIORITY_STORAGE_KEY, JSON.stringify(next)); } catch (_error) {}
+        renderChatPriority();
+      });
+      controls.append(button);
+    }
+    item.append(controls);
+    list.append(item);
+  });
+}
+
+function updateChatDestination() {
+  const value = document.getElementById("chat-model").value;
+  const destination = document.getElementById("chat-destination");
+  const priority = document.getElementById("chat-priority");
+  const route = LOCAL_CHAT_ROUTES.find((item) => item.value === value);
+  priority.hidden = value !== "auto";
+  if (route) {
+    destination.textContent = `Executa localmente no runtime ${route.runtime.toUpperCase()} (${route.model}).`;
+  } else if (value === "ultra") {
+    destination.textContent = "Envia a mensagem à API gratuita hospedada da NVIDIA após confirmação.";
+  } else if (value === "auto") {
+    destination.textContent = "Usa a primeira rota local disponível na prioridade escolhida, sem fallback após iniciar a inferência.";
+  } else {
+    destination.textContent = "Nenhuma rota de inferência está disponível.";
+  }
+}
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -317,17 +420,182 @@ async function fetchHardware() {
 }
 
 function selectView() {
-  const selected = ["models", "hardware"].includes(window.location.hash.slice(1))
+  const selected = ["models", "chat", "hardware", "integrations"].includes(window.location.hash.slice(1))
     ? window.location.hash.slice(1) : "overview";
   const root = document.getElementById("app");
   root.querySelector("#overview").hidden = selected !== "overview";
   root.querySelector("#models").hidden = selected !== "models";
+  root.querySelector("#chat").hidden = selected !== "chat";
   root.querySelector("#hardware").hidden = selected !== "hardware";
+  root.querySelector("#integrations").hidden = selected !== "integrations";
   for (const link of document.querySelectorAll(".navigation a")) {
     if (link.hash === `#${selected}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
+
+function updateNvidiaSettings(status) {
+  const configured = status?.configured === true;
+  const badge = document.getElementById("nvidia-api-status");
+  const message = document.getElementById("nvidia-api-message");
+  const remove = document.getElementById("nvidia-api-remove");
+  badge.textContent = configured ? "Chave salva" : "Não configurada";
+  badge.dataset.state = configured ? "available" : "unknown";
+  remove.hidden = !configured;
+  if (configured) {
+    message.textContent = "Chave salva com proteção local. Ela só será usada depois da confirmação de cada envio pelo Nemotron 3 Ultra.";
+  } else if (status) {
+    message.textContent = "Adicione a chave do endpoint gratuito. Salvar não envia prompts para a NVIDIA.";
+  } else {
+    message.textContent = ERROR_COPY;
+  }
+}
+
+async function postNvidiaSettings(apiKey) {
+  const response = await fetch("/v1/settings/nvidia", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+  const result = await response.json();
+  if (!response.ok || typeof result.configured !== "boolean") {
+    throw new Error("Não foi possível salvar a chave.");
+  }
+  return result;
+}
+
+async function saveNvidiaSettings(event) {
+  event.preventDefault();
+  const input = document.getElementById("nvidia-api-key");
+  const button = document.getElementById("nvidia-api-save");
+  const message = document.getElementById("nvidia-api-message");
+  const key = input.value;
+  if (!key.trim()) {
+    message.textContent = "Cole a chave NVIDIA antes de salvar.";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "Salvando no servidor local…";
+  try {
+    updateNvidiaSettings(await postNvidiaSettings(key));
+    input.value = "";
+    void refresh();
+  } catch (_error) {
+    message.textContent = "Não foi possível salvar a chave. Confira a API local e tente novamente.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function removeNvidiaSettings() {
+  if (!window.confirm("Remover a chave NVIDIA salva neste computador?")) return;
+  const button = document.getElementById("nvidia-api-remove");
+  button.disabled = true;
+  try {
+    updateNvidiaSettings(await postNvidiaSettings(""));
+    document.getElementById("nvidia-api-key").value = "";
+    void refresh();
+  } catch (_error) {
+    document.getElementById("nvidia-api-message").textContent =
+      "Não foi possível remover a chave. Confira a API local e tente novamente.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function updateChatOptions(status, runtimePayload) {
+  const select = document.getElementById("chat-model");
+  const send = document.getElementById("chat-send");
+  const previousValue = select.value;
+  LOCAL_CHAT_ROUTES = buildLocalChatRoutes(runtimePayload, status);
+  select.replaceChildren();
+  for (const route of LOCAL_CHAT_ROUTES) {
+    const option = element("option", "", route.label);
+    option.value = route.value;
+    select.append(option);
+  }
+  const ultraReady = status?.nvidia_ultra?.configured === true;
+  const ultra = element("option", "", ultraReady
+    ? "Nemotron 3 Ultra — API NVIDIA gratuita"
+    : "Nemotron 3 Ultra — API NVIDIA indisponível");
+  ultra.value = "ultra";
+  ultra.disabled = !ultraReady;
+  select.append(ultra);
+  const automatic = element("option", "", LOCAL_CHAT_ROUTES.length
+    ? "Automático — somente modelos locais"
+    : "Automático — nenhum modelo local disponível");
+  automatic.value = "auto";
+  automatic.disabled = LOCAL_CHAT_ROUTES.length === 0;
+  select.append(automatic);
+  const previousExists = [...select.options].some((option) => option.value === previousValue && !option.disabled);
+  select.value = previousExists ? previousValue
+    : LOCAL_CHAT_ROUTES[0]?.value ?? (ultraReady ? "ultra" : "");
+  send.disabled = !LOCAL_CHAT_ROUTES.length && !ultraReady;
+  renderChatPriority();
+  updateChatDestination();
+}
+
+function appendChatMessage(role, text, label = null) {
+  const item = element("article", `chat-message chat-message-${role}`);
+  item.append(element("strong", "", role === "user" ? "Você" : label ?? "Modelo"));
+  item.append(element("p", "", text));
+  document.getElementById("chat-messages").append(item);
+}
+
+async function submitChat(event) {
+  event.preventDefault();
+  const prompt = document.getElementById("chat-prompt").value.trim();
+  const model = document.getElementById("chat-model").value;
+  const error = document.getElementById("chat-error");
+  const button = document.getElementById("chat-send");
+  if (!prompt || (!LOCAL_CHAT_ROUTES.some((route) => route.value === model)
+      && !["auto", "ultra"].includes(model))) return;
+  if (model === "ultra" && !window.confirm(
+    "Esta mensagem será enviada ao endpoint gratuito da NVIDIA para processamento pelo Nemotron 3 Ultra. Deseja continuar?")) return;
+
+  error.hidden = true;
+  button.disabled = true;
+  button.textContent = "Processando…";
+  try {
+    let selectedRoute = LOCAL_CHAT_ROUTES.find((route) => route.value === model);
+    if (model === "auto") {
+      const runtimePayload = await getJson("/v1/runtimes");
+      selectedRoute = chatPriority().map((value) => LOCAL_CHAT_ROUTES.find((route) => route.value === value))
+        .find((route) => route && runtimeHasModel(runtimePayload, route));
+      if (!selectedRoute) throw new Error("Nenhuma rota local autorizada e disponível foi encontrada.");
+    }
+    const remote = model === "ultra";
+    const response = await fetch(remote ? "/v1/nvidia/chat" : "/v1/inference", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify(remote
+        ? { prompt, confirmed: true }
+        : { model: selectedRoute.model, prompt, provider: "local", runtime: selectedRoute.runtime }),
+    });
+    const result = await response.json();
+    if (!response.ok || typeof result.response !== "string") {
+      throw new Error("A inferência não foi concluída.");
+    }
+    appendChatMessage("user", prompt);
+    appendChatMessage("assistant", result.response, remote ? "Nemotron 3 Ultra — API NVIDIA" : selectedRoute.label);
+    document.getElementById("chat-prompt").value = "";
+  } catch (_requestError) {
+    error.textContent = "Não foi possível concluir a inferência. Confira os runtimes e a conexão local.";
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Enviar";
+  }
+}
+
+document.getElementById("chat-model").addEventListener("change", (event) => {
+  updateChatDestination();
+});
+document.getElementById("chat-form").addEventListener("submit", submitChat);
+document.getElementById("nvidia-api-form").addEventListener("submit", saveNvidiaSettings);
+document.getElementById("nvidia-api-remove").addEventListener("click", removeNvidiaSettings);
 
 async function refresh() {
   const root = document.getElementById("app");
@@ -335,6 +603,19 @@ async function refresh() {
   button.disabled = true;
   root.querySelector("#api-status").textContent = "Consultando…";
   const hardwareRequest = fetchHardware();
+  try {
+    const [chatStatus, runtimePayload] = await Promise.all([
+      getJson("/v1/chat/status"), getJson("/v1/runtimes"),
+    ]);
+    updateChatOptions(chatStatus, runtimePayload);
+  } catch (_error) {
+    updateChatOptions(null, null);
+  }
+  try {
+    updateNvidiaSettings(await getJson("/v1/settings/nvidia"));
+  } catch (_error) {
+    updateNvidiaSettings(null);
+  }
   try {
     renderStatus(await fetchStatus(), root);
   } catch (_error) {

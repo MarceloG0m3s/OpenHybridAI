@@ -25,8 +25,15 @@ from .state import StateStore
 from .storage import StoragePaths
 from .storage_guard import StorageGuardError
 from .managed_dispatch import ManagedDispatch, guard_configuration
+from .nvidia_api import (
+    NVIDIAAPIError,
+    configured as nvidia_api_configured,
+    generate as generate_nvidia,
+    save_api_key as save_nvidia_api_key,
+)
 
 _MAX_BODY_BYTES = 1024 * 1024
+_BOLT_MODEL = "nemotron-3.5-bolt:e4b-q4_K_M"
 _GUI_ASSETS = {
     "/": ("gui/index.html", "text/html; charset=utf-8"),
     "/assets/app.css": ("gui/app.css", "text/css; charset=utf-8"),
@@ -124,8 +131,9 @@ def make_server(port=8765):
 
         def _trusted_request(self):
             expected = f"127.0.0.1:{self.server.server_port}"
+            origin = self.headers.get_all("Origin")
             if (self.headers.get_all("Host") != [expected]
-                    or self.headers.get("Origin") is not None
+                    or (origin is not None and origin != [f"http://{expected}"])
                     or self.headers.get("Transfer-Encoding") is not None):
                 self._send_json(403, {"error": "Untrusted local request."})
                 return False
@@ -197,6 +205,19 @@ def make_server(port=8765):
                                "cuda_cache_enabled": settings["cuda_cache_enabled"]}
                         for name, settings in config["managed_runtimes"].items()}
                 self._send_json(200, result)
+            elif route == "/v1/chat/status":
+                bolt = _BOLT_MODEL
+                amd_models = config["runtimes"].get("amd", {}).get("allowed_models", [])
+                self._send_json(200, {
+                    "bolt": {"model": bolt, "runtime": "amd",
+                             "authorized": bolt in amd_models},
+                    "nvidia_ultra": {
+                        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+                        "configured": nvidia_api_configured(),
+                    },
+                })
+            elif route == "/v1/settings/nvidia":
+                self._send_json(200, {"configured": nvidia_api_configured()})
             elif route == "/v1/runtimes/ollama" or route.startswith("/v1/runtimes/ollama/"):
                 name = None if route == "/v1/runtimes/ollama" else route.removeprefix("/v1/runtimes/ollama/")
                 try:
@@ -261,7 +282,8 @@ def make_server(port=8765):
                 self._send_json(503, {"error": str(exc)})
 
         def _post(self):
-            if urlsplit(self.path).path != "/v1/inference":
+            route = urlsplit(self.path).path
+            if route not in {"/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia"}:
                 self._send_json(404, {"error": "Endpoint not found."})
                 return
             if (self.headers.get_content_type() != "application/json"
@@ -283,6 +305,52 @@ def make_server(port=8765):
                 return
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
+                return
+            if route == "/v1/settings/nvidia":
+                if set(payload) != {"api_key"} or not isinstance(payload.get("api_key"), str):
+                    self._send_json(400, {"error": "Expected one text API key field."})
+                    return
+                try:
+                    save_nvidia_api_key(payload["api_key"])
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                except OSError:
+                    self._send_json(503, {"error": "Could not save the API key securely."})
+                    return
+                self._send_json(200, {"configured": nvidia_api_configured()})
+                return
+            if route == "/v1/nvidia/chat":
+                if set(payload) != {"prompt", "confirmed"}:
+                    self._send_json(400, {"error": "Unsupported NVIDIA chat fields."})
+                    return
+                if payload.get("confirmed") is not True:
+                    self._send_json(403, {"error": "NVIDIA submission requires explicit confirmation."})
+                    return
+                decision = PolicyEngine().evaluate(
+                    "nvidia-api", "text-generation", user_approved=True)
+                if not decision.allowed:
+                    self._send_json(403, {"error": decision.reason})
+                    return
+                if not isinstance(payload.get("prompt"), str):
+                    self._send_json(400, {"error": "A prompt is required."})
+                    return
+                if not nvidia_api_configured():
+                    self._send_json(503, {"error": "NVIDIA API is not configured."})
+                    return
+                try:
+                    answer = generate_nvidia(payload["prompt"])
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                except NVIDIAAPIError as exc:
+                    self._send_json(502, {"error": str(exc)})
+                    return
+                self._send_json(200, {
+                    "provider": "nvidia-api",
+                    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+                    "response": answer,
+                })
                 return
             if set(payload) - {"model", "prompt", "provider", "runtime", "auto_route", "priority", "keep_alive_seconds", "prefer_resident", "include_metrics", "intelligent_route"}:
                 self._send_json(400, {"error": "Unsupported inference fields."})
@@ -337,6 +405,11 @@ def make_server(port=8765):
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
                 return
+            if model == _BOLT_MODEL:
+                if auto or requested != "amd" or is_managed:
+                    self._send_json(403, {"error": "Nemotron Bolt is restricted to the AMD Ollama runtime."})
+                    return
+                generation_options.update(num_ctx=8192, num_predict=512)
             if is_managed and model != config["managed_runtimes"][name]["model_alias"]:
                 self._send_json(403, {"error": "Model is not explicitly authorized."})
                 return

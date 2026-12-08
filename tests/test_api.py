@@ -12,6 +12,8 @@ from openhybridai.runtime import OllamaError
 from openhybridai.runtime_contract import RuntimeAdapterError
 from openhybridai.storage import StoragePaths
 
+_BOLT_MODEL = "nemotron-3.5-bolt:e4b-q4_K_M"
+
 
 class LocalAPITests(unittest.TestCase):
     def setUp(self):
@@ -20,7 +22,8 @@ class LocalAPITests(unittest.TestCase):
         root = Path(self.temp.name)
         paths = StoragePaths(root / "config", root / "state", root / "assets")
         paths.config_dir.mkdir()
-        (paths.config_dir / "config.json").write_text(json.dumps({"ollama": {
+        self.config_path = paths.config_dir / "config.json"
+        self.config_path.write_text(json.dumps({"ollama": {
             "default_runtime": "nvidia", "runtimes": {
                 "nvidia": {"base_url": "127.0.0.1:11434", "allowed_models": ["test:tag"]},
                 "amd": {"base_url": "127.0.0.1:11435", "allowed_models": ["amd:tag"]}}},
@@ -41,16 +44,19 @@ class LocalAPITests(unittest.TestCase):
         thread.start()
         self.addCleanup(self.server.shutdown)
 
-    def request(self, payload, headers=None):
+    def post(self, path, payload, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
         try:
-            conn.request("POST", "/v1/inference", json.dumps(payload),
+            conn.request("POST", path, json.dumps(payload),
                          headers=headers or {"Content-Type": "application/json"})
             with conn.getresponse() as response:
-                response.read()
-                return response.status
+                return response.status, response.read()
         finally:
             conn.close()
+
+    def request(self, payload, headers=None):
+        status, _body = self.post("/v1/inference", payload, headers)
+        return status
 
     def get(self, path, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
@@ -147,6 +153,25 @@ class LocalAPITests(unittest.TestCase):
             client.assert_called_once_with(base_url="http://127.0.0.1:11435", allowed_models=["amd:tag"])
             client.return_value.generate.assert_called_once_with("amd:tag", "hi")
 
+    def test_bolt_is_limited_to_explicit_amd_with_bounded_generation_options(self):
+        config = json.loads(self.config_path.read_text())
+        config["ollama"]["runtimes"]["amd"]["allowed_models"].append(_BOLT_MODEL)
+        self.config_path.write_text(json.dumps(config))
+        with patch("openhybridai.api.create_runtime") as client:
+            client.return_value.generate.return_value = "hello"
+            client.return_value.validation_key = "runtime:ollama:http://127.0.0.1:11435:0.40.19"
+            self.assertEqual(self.request({"runtime": "amd", "model": _BOLT_MODEL,
+                                           "prompt": "hi"}), 200)
+            client.return_value.generate.assert_called_once_with(
+                _BOLT_MODEL, "hi", num_ctx=8192, num_predict=512)
+
+        with patch("openhybridai.api.create_runtime") as client:
+            self.assertEqual(self.request({"runtime": "nvidia", "model": _BOLT_MODEL,
+                                           "prompt": "hi"}), 403)
+            self.assertEqual(self.request({"auto_route": True, "model": _BOLT_MODEL,
+                                           "prompt": "hi"}), 403)
+            client.assert_not_called()
+
     def test_default_runtime_selection(self):
         with patch("openhybridai.api.create_runtime") as client:
             client.return_value.generate.return_value = "hello"
@@ -222,6 +247,81 @@ class LocalAPITests(unittest.TestCase):
                 client.return_value.generate.assert_not_called()
             finally:
                 conn.close()
+
+    def test_nvidia_settings_reports_only_configured_state(self):
+        with patch("openhybridai.api.nvidia_api_configured", return_value=True):
+            status, _headers, body = self.get("/v1/settings/nvidia")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"configured": True})
+        self.assertNotIn("nvapi-", body.decode())
+
+    def test_nvidia_key_save_returns_only_configured_state(self):
+        key = "nvapi-test-key"
+        with patch("openhybridai.api.save_nvidia_api_key") as save, \
+             patch("openhybridai.api.nvidia_api_configured", return_value=True):
+            status, body = self.post("/v1/settings/nvidia", {"api_key": key})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"configured": True})
+        self.assertNotIn(key.encode(), body)
+        save.assert_called_once_with(key)
+
+    def test_nvidia_chat_requires_confirmation_before_remote_dispatch(self):
+        with patch("openhybridai.api.generate_nvidia") as generate, \
+             patch("openhybridai.api.create_runtime") as local:
+            status, body = self.post("/v1/nvidia/chat", {
+                "prompt": "hello", "confirmed": False})
+        self.assertEqual(status, 403)
+        self.assertIn("confirmation", json.loads(body)["error"].lower())
+        generate.assert_not_called()
+        local.assert_not_called()
+
+    def test_confirmed_nvidia_chat_uses_only_nvidia_provider(self):
+        with patch("openhybridai.api.nvidia_api_configured", return_value=True), \
+             patch("openhybridai.api.generate_nvidia", return_value="answer") as generate, \
+             patch("openhybridai.api.create_runtime") as local:
+            status, body = self.post("/v1/nvidia/chat", {
+                "prompt": "hello", "confirmed": True})
+        self.assertEqual(status, 200)
+        response = json.loads(body)
+        self.assertEqual(response["provider"], "nvidia-api")
+        self.assertEqual(response["response"], "answer")
+        generate.assert_called_once_with("hello")
+        local.assert_not_called()
+
+    def test_nvidia_chat_without_key_fails_without_local_fallback(self):
+        with patch("openhybridai.api.nvidia_api_configured", return_value=False), \
+             patch("openhybridai.api.generate_nvidia") as generate, \
+             patch("openhybridai.api.create_runtime") as local:
+            status, body = self.post("/v1/nvidia/chat", {
+                "prompt": "hello", "confirmed": True})
+        self.assertEqual(status, 503)
+        self.assertNotIn("hello", body.decode())
+        generate.assert_not_called()
+        local.assert_not_called()
+
+    def test_nvidia_chat_rejects_extra_fields_and_foreign_origin(self):
+        payload = {"prompt": "hello", "confirmed": True, "history": []}
+        self.assertEqual(self.post("/v1/nvidia/chat", payload)[0], 400)
+        status, _body = self.post("/v1/nvidia/chat", {"prompt": "hello", "confirmed": True},
+                                  {"Content-Type": "application/json",
+                                   "Origin": "https://example.invalid"})
+        self.assertEqual(status, 403)
+
+    def test_browser_same_origin_post_is_allowed(self):
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        with patch("openhybridai.api.nvidia_api_configured", return_value=True), \
+             patch("openhybridai.api.generate_nvidia", return_value="answer"):
+            status, _body = self.post("/v1/nvidia/chat", {
+                "prompt": "hello", "confirmed": True},
+                {"Content-Type": "application/json", "Origin": origin})
+        self.assertEqual(status, 200)
+
+    def test_catalog_endpoints_are_not_part_of_nemotron_phase(self):
+        for path in ("/v1/models/catalog", "/v1/models/pulls/" + "a" * 32):
+            self.assertEqual(self.get(path)[0], 404)
+        self.assertEqual(self.post("/v1/models/pulls", {"runtime": "amd",
+                                                         "model": "qwen3:1.7b-q4_K_M",
+                                                         "confirmed": True})[0], 404)
 
     def test_residency_unknown_runtime_no_backend(self):
         with patch("openhybridai.api.create_runtime") as client:

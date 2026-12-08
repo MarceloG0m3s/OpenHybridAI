@@ -23,7 +23,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const source = fs.readFileSync(process.argv[1], "utf8");
 const bootstrap = source.slice(0, source.indexOf('\ndocument.getElementById("refresh").addEventListener'));
-const context = {};
+const context = { document: { getElementById: () => ({ addEventListener() {} }) } };
 vm.createContext(context);
 vm.runInContext(bootstrap + "\nglobalThis.normalizeRuntimeCatalog = normalizeRuntimeCatalog;", context);
 const payload = JSON.parse(fs.readFileSync(0, "utf8"));

@@ -18,7 +18,9 @@
   <nav class="navigation" aria-label="Navegação principal">
     <a href="#overview" aria-current="page">Visão geral</a>
     <a href="#models">Modelos locais</a>
+    <a href="#chat">Conversa</a>
     <a href="#hardware">Hardware</a>
+    <a href="#integrations">Integração API</a>
   </nav>
   <main id="app" aria-live="polite">
     <section id="overview" aria-labelledby="overview-title">
@@ -41,6 +43,57 @@
       <h2 id="models-title">Modelos e runtimes</h2>
       <p class="muted">A disponibilidade não comprova inferência nem execução na GPU.</p>
       <div id="runtime-list" class="runtime-list"></div>
+    </section>
+    <section id="chat" aria-labelledby="chat-title" hidden>
+      <p class="eyebrow">INFERÊNCIA</p>
+      <h2 id="chat-title">Conversa</h2>
+      <article class="panel chat-panel">
+        <label for="chat-model">Modelo</label>
+        <select id="chat-model">
+          <option value="" disabled selected>Consultando modelos instalados…</option>
+        </select>
+        <p id="chat-destination" class="muted" aria-live="polite">Consultando as opções…</p>
+        <fieldset id="chat-priority" class="chat-priority" hidden>
+          <legend>Prioridade do modo automático</legend>
+          <p class="muted">A primeira opção local disponível será usada. A API NVIDIA não participa do automático.</p>
+          <ol id="chat-priority-list"></ol>
+        </fieldset>
+        <form id="chat-form">
+          <label for="chat-prompt">Mensagem</label>
+          <textarea id="chat-prompt" rows="5" maxlength="65536" required
+            placeholder="Escreva uma mensagem para o modelo"></textarea>
+          <div class="chat-actions">
+            <p class="muted">As mensagens ficam apenas nesta página e não são enviadas como histórico.</p>
+            <button id="chat-send" type="submit" disabled>Enviar</button>
+          </div>
+        </form>
+        <p id="chat-error" class="chat-error" role="alert" hidden></p>
+        <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+      </article>
+    </section>
+    <section id="integrations" aria-labelledby="integrations-title" hidden>
+      <p class="eyebrow">CONEXÕES</p>
+      <h2 id="integrations-title">Integração API</h2>
+      <article class="panel integration-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">NVIDIA</p>
+            <h3>Nemotron 3 Ultra</h3>
+          </div>
+          <span id="nvidia-api-status" class="status-pill">Consultando</span>
+        </div>
+        <p class="muted">Conecte sua chave para usar o endpoint gratuito de desenvolvimento da NVIDIA. A chave fica protegida no servidor local e não é enviada de volta para esta página.</p>
+        <form id="nvidia-api-form" class="integration-form">
+          <label for="nvidia-api-key">Chave API NVIDIA</label>
+          <input id="nvidia-api-key" name="api_key" type="password" autocomplete="new-password"
+            maxlength="4096" spellcheck="false" placeholder="Cole sua chave NVIDIA aqui">
+          <div class="integration-actions">
+            <button id="nvidia-api-save" type="submit">Salvar chave</button>
+            <button id="nvidia-api-remove" type="button" class="secondary-button" hidden>Remover chave</button>
+          </div>
+        </form>
+        <p id="nvidia-api-message" class="muted" aria-live="polite">A chave não será usada até você escolher Nemotron 3 Ultra e confirmar o envio de uma mensagem.</p>
+      </article>
     </section>
     <section id="hardware" aria-labelledby="hardware-title" hidden>
       <p class="eyebrow">ESTAÇÃO</p>

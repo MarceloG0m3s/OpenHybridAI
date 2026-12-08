@@ -98,13 +98,13 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #29 | Managed runtime residency | Merged; reference reuse, expiry and shutdown validated |
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
 | #31 | Desktop responsiveness validation | Collector implemented; physical Bazzite validation pending |
-| #32 | GUI foundation | Implemented; Bazzite model-identification check pending |
+| #32 | GUI foundation | Implemented; local models visible; chat visual/responsive acceptance pending |
 | #33 | Hardware dashboard | Implemented; reference-workstation visual acceptance pending |
-| #34 | AI chat interface | Planned |
+| #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; regular-browser acceptance pending |
 | #35 | Scheduler and runtime manager | Planned |
 | #36 | Settings and diagnostics | Planned |
 
-The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. Visual identification of the models on the Bazzite reference workstation remains to be validated. After confirming identification and local inference, the approved sequence is to integrate the external NVIDIA Nemotron API, then migrate the interface to React + TypeScript. Cloud, agents, multimodal and remote access remain future work.
+The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. The updated chat status endpoint reports Bolt authorized. The NVIDIA key/API and visual/responsive acceptance of the GUI remain pending. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
 ## 1.3 Development phases
 
@@ -221,7 +221,7 @@ These paths describe the current reference environment. They are not mandatory p
 
 ### Phase 05 — Hybrid execution and cloud policy
 
-**Status:** Local-only denial and initial policy foundation implemented; cloud provider execution and full authorization/budget integration remain planned.
+**Status:** Local-first policy remains the default; one NVIDIA Nemotron text endpoint with per-request confirmation is in implementation; general cloud providers and paid-use budget controls remain planned.
 
 **Objective:** Add optional cloud execution without weakening local-first behavior, user authorization, privacy, or spending controls.
 
@@ -483,13 +483,13 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #29 | Residência de runtimes gerenciados | Merge e validação de reutilização, expiração e encerramento na referência |
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
 | #31 | Validação da responsividade do desktop | Coletor implementado; validação física na Bazzite pendente |
-| #32 | Fundação da interface gráfica | Implementada; identificação dos modelos na Bazzite pendente |
+| #32 | Fundação da interface gráfica | Implementada; modelos locais visíveis; aceitação visual/responsiva da conversa pendente |
 | #33 | Dashboard de hardware | Implementado; aceitação visual na estação de referência pendente |
-| #34 | Interface de chat com IA | Planejado |
+| #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; aceitação no navegador habitual pendente |
 | #35 | Gerenciador de escalonamento e runtimes | Planejado |
 | #36 | Configurações e diagnósticos | Planejado |
 
-A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresentará apenas capacidades implementadas, preservando a segurança da API. A identificação visual dos modelos na estação Bazzite ainda precisa ser validada. Após confirmar identificação e inferência local, a sequência aprovada é integrar a API externa NVIDIA Nemotron e depois migrar a interface para React + TypeScript. Nuvem, agentes, multimodal e acesso remoto permanecem futuros.
+A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. O endpoint atualizado de status da conversa identifica o Bolt como autorizado. A chave/API NVIDIA e a aceitação visual/responsiva da GUI continuam pendentes. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 
 ## 2.3 Fases de desenvolvimento
 
@@ -606,7 +606,7 @@ Esses caminhos descrevem o ambiente de referência atual. Não são obrigatório
 
 ### Fase 05 — Execução híbrida e políticas de nuvem
 
-**Status:** Bloqueio local-only e base inicial de políticas implementados; execução por provedores de nuvem e integração completa de autorização/orçamento permanecem planejadas.
+**Status:** A política local-first continua padrão; um endpoint de texto NVIDIA Nemotron com confirmação por envio está em implementação; provedores gerais e controles de orçamento para uso pago continuam planejados.
 
 **Objetivo:** Adicionar execução opcional em nuvem sem enfraquecer a prioridade local, a autorização do usuário, a privacidade ou os controles de gastos.
 

@@ -172,10 +172,10 @@ The components may initially run in a single application process. The boundaries
 | Capability Registry | Normalize detected and validated backend capabilities | Implemented |
 | Hardware Adapters | Isolate vendor-specific discovery and interfaces | AMD/NVIDIA telemetry implemented |
 | Workload Classifier | Describe workload category, requirements, and priority | Initial contract; broader taxonomy planned |
-| Policy Engine | Enforce local/cloud permissions and spending rules | Local-only policy implemented |
+| Policy Engine | Enforce local/cloud permissions and spending rules | NVIDIA Nemotron text API only with per-request approval in progress; other remote use denied |
 | Scheduler and Router | Select, defer, pause, resume, or reject workloads | Implemented; concurrency experimental |
 | Local Runtime Adapters | Connect to local inference engines | Ollama validated on reference hardware |
-| Cloud Adapter | Connect only to explicitly authorized providers | Under evaluation |
+| Cloud Adapter | Connect only to explicitly authorized providers | Fixed NVIDIA Nemotron endpoint in progress; general adapter remains under evaluation |
 | Desktop Guard | Protect interactive responsiveness | Experimental, opt-in |
 | Storage Manager | Persist configuration, state, and operational data | Implemented |
 | Observability | Explain decisions and report execution information | Implemented |
@@ -258,7 +258,7 @@ The Storage Manager owns persistent configuration and state boundaries. Observab
 
 ### Implemented local execution boundary
 
-Loopback API → local-only policy → explicit/default selection or automatic routing request → priority admission → automatic runtime resolution if requested → optional Desktop Guard and adaptive freshness → optional resource reservation → local Ollama adapter → final dispatch authorization immediately before generation transport. SQLite stores operational metadata, not prompt or response bodies. Independent configured runtimes have independent GPU mappings; two-runtime admission is opt-in and advisory, not hard memory allocation. Automatic routing remains exclusive. No retry, live preemption, continuous cutoff or cloud fallback is implemented. Read-only `/v1/residency/{name}` queries Ollama `/api/ps` without modifying residency. Optional `keep_alive_seconds` (1–300) is passed with a normal guarded generation request, not as a separate unload or preload operation. See [MVP scope](docs/MVP_SCOPE.md) and [roadmap](ROADMAP.md) for evidence and limitations.
+Loopback local inference API → local policy → explicit/default selection or automatic routing request → priority admission → optional Desktop Guard and resource reservation → selected local adapter → final dispatch authorization immediately before generation transport. The separate NVIDIA Nemotron endpoint accepts only classified text generation after explicit per-request approval; it uses the server-side key, does not persist prompt/response content, and never falls back to local inference. Other remote providers remain denied. SQLite stores operational metadata, not prompt or response bodies. Independent configured runtimes have independent GPU mappings; two-runtime admission is opt-in and advisory, not hard memory allocation. Automatic local routing remains exclusive. No retry, live preemption or continuous cutoff is implemented. Read-only `/v1/residency/{name}` queries Ollama `/api/ps` without modifying residency. Optional `keep_alive_seconds` (1–300) is passed with a normal guarded generation request, not as a separate unload or preload operation. See [MVP scope](docs/MVP_SCOPE.md) and [roadmap](ROADMAP.md) for evidence and limitations.
 
 ## 1.5 Workload lifecycle
 
@@ -624,10 +624,10 @@ Os componentes podem inicialmente executar em um único processo. As divisões s
 | Capability Registry | Normalizar capacidades identificadas e validadas | Implementado |
 | Hardware Adapters | Isolar descoberta e interfaces específicas de fabricantes | Telemetria AMD/NVIDIA implementada |
 | Workload Classifier | Descrever categoria, requisitos e prioridade da tarefa | Contrato inicial; taxonomia ampliada planejada |
-| Policy Engine | Aplicar permissões locais/nuvem e regras de gastos | Política local-only implementada |
+| Policy Engine | Aplicar permissões locais/nuvem e regras de gastos | API de texto NVIDIA Nemotron somente com aprovação por envio em implementação; outros usos remotos negados |
 | Scheduler and Router | Selecionar, adiar, pausar, retomar ou rejeitar tarefas | Implementado; concorrência experimental |
 | Local Runtime Adapters | Conectar mecanismos locais de inferência | Ollama validado no hardware de referência |
-| Cloud Adapter | Conectar somente provedores explicitamente autorizados | Em avaliação |
+| Cloud Adapter | Conectar somente provedores explicitamente autorizados | Endpoint fixo NVIDIA Nemotron em implementação; adaptador geral continua em avaliação |
 | Desktop Guard | Proteger a fluidez do uso interativo | Experimental, opcional |
 | Storage Manager | Persistir configurações, estado e dados operacionais | Implementado |
 | Observability | Explicar decisões e apresentar informações de execução | Implementado |
@@ -710,7 +710,7 @@ O Storage Manager administra os limites de persistência de configurações e es
 
 ### Fronteira de execução local implementada
 
-API loopback → política local-only → seleção explícita/padrão ou pedido de roteamento automático → admissão por prioridade → resolução automática do runtime se solicitada → Desktop Guard e atualização adaptativa opcionais → reserva de recursos opcional → adaptador Ollama local → autorização final imediatamente antes do transporte de geração. SQLite registra metadados operacionais, não prompts ou respostas. Runtimes configurados independentes têm mapeamentos de GPU independentes; admissão de dois runtimes é opcional e consultiva, não alocação rígida. Roteamento automático permanece exclusivo. Não há retry, preempção durante execução, corte contínuo ou fallback em nuvem. A consulta somente de leitura `/v1/residency/{name}` utiliza `/api/ps` do Ollama sem modificar a residência. O campo opcional `keep_alive_seconds` (1–300) acompanha uma geração normal protegida, não uma operação separada de descarregamento ou pré-carregamento. Consulte [escopo do MVP](docs/MVP_SCOPE.md) e [roadmap](ROADMAP.md) para evidências e limitações.
+API loopback de inferência local → política local → seleção explícita/padrão ou roteamento automático → admissão por prioridade → Desktop Guard e reserva de recursos opcionais → adaptador local selecionado → autorização final antes do transporte da geração. O endpoint NVIDIA Nemotron separado aceita somente geração de texto classificada após aprovação explícita por envio; usa a chave mantida no servidor, não persiste prompts/respostas e nunca recorre à inferência local. Os demais provedores remotos continuam negados. SQLite registra metadados operacionais, não prompts ou respostas. Runtimes configurados independentes têm mapeamentos de GPU independentes; admissão de dois runtimes é opcional e consultiva, não alocação rígida. Roteamento automático local permanece exclusivo. Não há retry, preempção durante execução ou corte contínuo. A consulta somente de leitura `/v1/residency/{name}` utiliza `/api/ps` do Ollama sem modificar a residência. O campo opcional `keep_alive_seconds` (1–300) acompanha uma geração normal protegida, não uma operação separada de descarregamento ou pré-carregamento. Consulte [escopo do MVP](docs/MVP_SCOPE.md) e [roadmap](ROADMAP.md) para evidências e limitações.
 
 ## 2.5 Ciclo de vida de uma tarefa
 

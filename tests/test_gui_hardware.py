@@ -13,10 +13,14 @@ class HardwareGUIContractTests(unittest.TestCase):
         cls.script = (GUI_DIR / "app.js").read_text(encoding="utf-8")
         cls.styles = (GUI_DIR / "app.css").read_text(encoding="utf-8")
 
-    def test_dashboard_uses_only_same_origin_read_routes(self):
+    def test_dashboard_uses_only_same_origin_api_routes(self):
         routes = re.findall(r"getJson\([\"']([^\"']+)[\"']\)", self.script)
-        self.assertCountEqual(routes, ["/health", "/v1/runtimes", "/v1/system", "/v1/resources"])
-        self.assertNotRegex(self.script, r"https?://|/v1/inference|method\s*:\s*[\"']POST")
+        self.assertCountEqual(routes, ["/health", "/v1/runtimes", "/v1/runtimes",
+                                       "/v1/runtimes", "/v1/system", "/v1/resources",
+                                       "/v1/chat/status", "/v1/settings/nvidia"])
+        self.assertNotRegex(self.script, r"https?://")
+        for path in ("/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia"):
+            self.assertIn(f'"{path}"', self.script)
 
     def test_dashboard_has_direct_hardware_navigation(self):
         self.assertIn('href="#hardware"', self.html)
