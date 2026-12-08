@@ -19,6 +19,7 @@
     <a href="#overview" aria-current="page">Visão geral</a>
     <a href="#models">Modelos locais</a>
     <a href="#chat">Conversa</a>
+    <a href="#execution">Execução</a>
     <a href="#hardware">Hardware</a>
     <a href="#integrations">Integração API</a>
   </nav>
@@ -43,6 +44,26 @@
       <h2 id="models-title">Modelos e runtimes</h2>
       <p class="muted">A disponibilidade não comprova inferência nem execução na GPU.</p>
       <div id="runtime-list" class="runtime-list"></div>
+    </section>
+    <section id="execution" aria-labelledby="execution-title" hidden>
+      <p class="eyebrow">ACOMPANHAMENTO</p>
+      <h2 id="execution-title">Execução</h2>
+      <p id="execution-status" class="muted" aria-live="polite">Consultando fila e runtimes…</p>
+      <p class="checked-at">Última consulta: <time id="execution-checked-at">—</time></p>
+      <div class="execution-grid">
+        <section class="panel" aria-labelledby="execution-queue-title">
+          <p class="eyebrow">FILA LOCAL</p>
+          <h3 id="execution-queue-title">Solicitações</h3>
+          <div id="execution-queue" class="hardware-list" aria-live="polite"></div>
+          <p id="execution-uncertainty" class="empty-state" aria-live="polite"></p>
+          <p id="execution-runtime-names" class="muted"></p>
+        </section>
+        <section class="panel" aria-labelledby="execution-runtimes-title">
+          <p class="eyebrow">RUNTIMES</p>
+          <h3 id="execution-runtimes-title">Disponibilidade e estado informado</h3>
+          <div id="execution-runtimes" class="runtime-list" aria-live="polite"></div>
+        </section>
+      </div>
     </section>
     <section id="chat" aria-labelledby="chat-title" hidden>
       <p class="eyebrow">INFERÊNCIA</p>

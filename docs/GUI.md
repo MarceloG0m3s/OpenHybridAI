@@ -4,15 +4,16 @@
 
 ### Start and navigate
 
-In a configured development environment, start the local API as described in [MVP scope](MVP_SCOPE.md), then open <http://127.0.0.1:8765/> in a browser on the same machine. **Overview** reads local API health, **Local models** lists the runtime catalog, **Conversation** offers local inference and the explicitly confirmed NVIDIA hosted route, **API integration** stores the NVIDIA key on the local server, and **Hardware** shows discovered devices and current resource readings. Use **Refresh status** to fetch the latest snapshot. The `#overview`, `#models`, `#chat`, `#integrations`, and `#hardware` links can be opened directly.
+In a configured development environment, start the local API as described in [MVP scope](MVP_SCOPE.md), then open <http://127.0.0.1:8765/> in a browser on the same machine. **Overview** reads local API health, **Local models** lists the runtime catalog, **Conversation** offers local inference and the explicitly confirmed NVIDIA hosted route, **Execution** shows queue and runtime status, **API integration** stores the NVIDIA key on the local server, and **Hardware** shows discovered devices and current resource readings. Use **Refresh status** to fetch the latest snapshot. The `#overview`, `#models`, `#chat`, `#execution`, `#integrations`, and `#hardware` links can be opened directly.
 
-The GUI is served by the loopback-only API and uses same-origin requests. Overview and hardware use read-only GET routes. Chat submits each prompt independently to the selected local runtime or, after a separate confirmation for every message, to NVIDIA's hosted Nemotron 3 Ultra endpoint. The API integration page sends the NVIDIA key only to the local server; the browser receives only configured/not-configured status. No conversation history is persisted, and no local fallback occurs after a hosted request fails.
+The GUI is served by the loopback-only API and uses same-origin requests. Overview, execution, and hardware use read-only GET routes. Chat submits each prompt independently to the selected local runtime or, after a separate confirmation for every message, to NVIDIA's hosted Nemotron 3 Ultra endpoint. The API integration page sends the NVIDIA key only to the local server; the browser receives only configured/not-configured status. No conversation history is persisted, and no local fallback occurs after a hosted request fails.
 
 ### Read the status correctly
 
 - **Available** for Ollama means its authorized model inventory was accessible. It does not confirm inference, GPU execution, or model quality.
 - **Configured** for a managed runtime means its catalog entry and allowed aliases are configured. It does not mean the runtime is running or inference-ready.
 - **Unknown** means required status or alias data was absent or malformed. **Unavailable** means the Ollama runtime reported unavailable.
+- **Execution** reads active and queued work, configured limits, wait time, execution uncertainty, and runtime availability from `/v1/scheduler` and `/v1/runtimes`. These are independent read-only requests; if one fails, its values stay unknown while the other section can still update. Runtime availability/configuration is not proof of a running process or validated inference. Active/resident process labels appear only when the scheduler names them.
 - Aliases come from the API response; they are not hardcoded in the GUI.
 
 ### Read the hardware dashboard
@@ -25,15 +26,16 @@ The chat supports explicit local runtime selection and automatic selection from 
 
 ### Iniciar e navegar
 
-Em um ambiente de desenvolvimento configurado, inicie a API local conforme o [escopo do MVP](MVP_SCOPE.md) e abra <http://127.0.0.1:8765/> em um navegador na mesma máquina. **Visão geral** consulta a saúde da API local, **Modelos locais** lista o catálogo de runtimes, **Conversa** oferece inferência local e a rota hospedada NVIDIA com confirmação explícita, **Integração API** salva a chave NVIDIA no servidor local, e **Hardware** mostra dispositivos detectados e leituras atuais de recursos. Use **Atualizar status** para buscar uma nova leitura. Os endereços `#overview`, `#models`, `#chat`, `#integrations` e `#hardware` podem ser abertos diretamente.
+Em um ambiente de desenvolvimento configurado, inicie a API local conforme o [escopo do MVP](MVP_SCOPE.md) e abra <http://127.0.0.1:8765/> em um navegador na mesma máquina. **Visão geral** consulta a saúde da API local, **Modelos locais** lista o catálogo de runtimes, **Conversa** oferece inferência local e a rota hospedada NVIDIA com confirmação explícita, **Execução** mostra a fila e o estado dos runtimes, **Integração API** salva a chave NVIDIA no servidor local, e **Hardware** mostra dispositivos detectados e leituras atuais de recursos. Use **Atualizar status** para buscar uma nova leitura. Os endereços `#overview`, `#models`, `#chat`, `#execution`, `#integrations` e `#hardware` podem ser abertos diretamente.
 
-A GUI é servida pela API restrita a loopback e usa solicitações da mesma origem. Visão geral e hardware consultam rotas GET somente de leitura. A conversa envia cada prompt de forma independente ao runtime local selecionado ou, após confirmação separada para cada mensagem, ao endpoint hospedado Nemotron 3 Ultra da NVIDIA. A página de integração envia a chave NVIDIA apenas ao servidor local; o navegador recebe somente o status configurada/não configurada. O histórico da conversa não é persistido e não há fallback local quando uma solicitação hospedada falha.
+A GUI é servida pela API restrita a loopback e usa solicitações da mesma origem. Visão geral, execução e hardware consultam rotas GET somente de leitura. A conversa envia cada prompt de forma independente ao runtime local selecionado ou, após confirmação separada para cada mensagem, ao endpoint hospedado Nemotron 3 Ultra da NVIDIA. A página de integração envia a chave NVIDIA apenas ao servidor local; o navegador recebe somente o status configurada/não configurada. O histórico da conversa não é persistido e não há fallback local quando uma solicitação hospedada falha.
 
 ### Interpretar o status
 
 - **Disponível** para Ollama significa que o inventário de modelos autorizados pôde ser consultado. Não confirma inferência, execução na GPU nem qualidade do modelo.
 - **Configurado** para um runtime gerenciado significa que a entrada de catálogo e os aliases permitidos estão configurados. Não significa que o runtime esteja ativo ou pronto para inferência.
 - **Estado desconhecido** indica dados obrigatórios de status ou aliases ausentes ou malformados. **Indisponível** significa que o runtime Ollama informou estar indisponível.
+- **Execução** consulta trabalho ativo e em fila, limites configurados, tempo de espera, incerteza do estado e disponibilidade dos runtimes por `/v1/scheduler` e `/v1/runtimes`. São duas consultas independentes, somente de leitura; se uma falhar, os valores correspondentes permanecem desconhecidos e a outra seção ainda pode ser atualizada. Disponibilidade/configuração do runtime não comprova processo ativo nem inferência validada. Rótulos de processo ativo/residente só aparecem quando o scheduler os informa.
 - Os aliases vêm da resposta da API; não estão fixados na GUI.
 
 ### Interpretar o dashboard de hardware

@@ -16,7 +16,8 @@ class HardwareGUIContractTests(unittest.TestCase):
     def test_dashboard_uses_only_same_origin_api_routes(self):
         routes = re.findall(r"getJson\([\"']([^\"']+)[\"']\)", self.script)
         self.assertCountEqual(routes, ["/health", "/v1/runtimes", "/v1/runtimes",
-                                       "/v1/runtimes", "/v1/system", "/v1/resources",
+                                      "/v1/runtimes", "/v1/runtimes", "/v1/scheduler",
+                                      "/v1/system", "/v1/resources",
                                        "/v1/chat/status", "/v1/settings/nvidia"])
         self.assertNotRegex(self.script, r"https?://")
         for path in ("/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia"):
