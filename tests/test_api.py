@@ -52,6 +52,67 @@ class LocalAPITests(unittest.TestCase):
         finally:
             conn.close()
 
+    def get(self, path, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            conn.request("GET", path, headers=headers or {})
+            with conn.getresponse() as response:
+                body = response.read()
+                response_headers = {key.lower(): value for key, value in response.getheaders()}
+                return response.status, response_headers, body
+        finally:
+            conn.close()
+
+    def test_gui_root_and_fixed_assets_have_security_headers(self):
+        for path, content_type, marker in (
+                ("/", "text/html; charset=utf-8", b"OpenHybridAI"),
+                ("/assets/app.css", "text/css; charset=utf-8", b"font-family"),
+                ("/assets/app.js", "text/javascript; charset=utf-8", b"getJson")):
+            with self.subTest(path=path):
+                status, headers, body = self.get(path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["content-type"], content_type)
+                self.assertEqual(headers["cache-control"], "no-store")
+                self.assertEqual(headers["x-content-type-options"], "nosniff")
+                self.assertIn("default-src 'none'", headers["content-security-policy"])
+                self.assertIn(marker, body)
+
+    def test_gui_static_routes_preserve_host_and_origin_checks(self):
+        for headers in ({"Origin": "https://example.invalid"},
+                        {"Host": "example.invalid"}):
+            status, _response_headers, _body = self.get("/", headers)
+            self.assertEqual(status, 403)
+
+    def test_gui_does_not_serve_unknown_or_traversal_like_asset_paths(self):
+        for path in ("/private", "/assets/../api.py", "/assets/%2e%2e/api.py"):
+            with self.subTest(path=path):
+                status, _headers, _body = self.get(path)
+                self.assertEqual(status, 404)
+
+    def test_hardware_and_resource_routes_return_read_only_payloads(self):
+        system = {"operating_system": "Linux", "cpu_model": "CPU test",
+                  "logical_cores": 8, "memory_total_bytes": 4096, "gpus": [], "tools": {}}
+        resources = {"cpu": {"utilization_percent": 12.5},
+                     "memory": {"total_bytes": 4096, "available_bytes": 2048}, "gpus": []}
+        with patch("openhybridai.api.discover_system") as discover, \
+             patch("openhybridai.api.collect_resources", return_value=resources):
+            discover.return_value.to_dict.return_value = system
+            status, _headers, body = self.get("/v1/system")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), system)
+            status, _headers, body = self.get("/v1/resources")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), resources)
+        discover.assert_called_once()
+
+    def test_hardware_routes_preserve_host_and_origin_checks(self):
+        for route in ("/v1/system", "/v1/resources"):
+            for headers in ({"Origin": "https://example.invalid"},
+                            {"Host": "example.invalid"}):
+                with self.subTest(route=route, headers=headers):
+                    status, _response_headers, _body = self.get(route, headers)
+                    self.assertEqual(status, 403)
+
     def test_managed_catalog_cannot_dispatch_via_public_api(self):
         with patch("openhybridai.api.create_runtime") as client, \
                 patch("openhybridai.lifecycle.LlamaServerManager.start") as start:

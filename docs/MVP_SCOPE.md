@@ -19,6 +19,7 @@ Deliver the smallest usable local-first foundation for a Linux AI workstation. T
 - Workload metadata and conservative foreground/background prioritization.
 - A local-only execution policy. Cloud execution is disabled and unsupported in this MVP.
 - A loopback-only local HTTP API and command-line interface.
+- A read-only loopback GUI for local runtime status, hardware inventory, and best-effort resource telemetry.
 - Persistent application configuration, SQLite operational events, and inspectable diagnostics.
 - Configurable application state and AI asset locations.
 
@@ -28,7 +29,7 @@ Deliver the smallest usable local-first foundation for a Linux AI workstation. T
 - Remote access or network exposure of the local API.
 - Shared VRAM, automatic model sharding, or cooperative execution across AMD and NVIDIA GPUs.
 - Automatic driver installation, kernel changes, overclocking, formatting, partitioning, or destructive storage operations.
-- A graphical interface, agent automation, ComfyUI, Whisper, n8n, or other optional integrations.
+- Agent automation, ComfyUI, Whisper, n8n, or other optional integrations.
 - Claims of hardware compatibility without reproducible validation.
 
 ## 4. Storage and optional external disk
@@ -262,6 +263,7 @@ Entregar a menor base utilizável local-first para uma estação Linux voltada �
 - Metadados de tarefas e priorização conservadora entre primeiro plano e segundo plano.
 - Política de execução exclusivamente local. A execução em nuvem permanece desabilitada e não suportada neste MVP.
 - API HTTP local, limitada ao loopback, e interface de linha de comando.
+- GUI somente para leitura, limitada ao loopback, para status de runtimes, inventário de hardware e telemetria aproximada de recursos.
 - Configuração persistente, eventos operacionais em SQLite e diagnósticos verificáveis.
 - Locais configuráveis para estado da aplicação e ativos de IA.
 
@@ -271,7 +273,7 @@ Entregar a menor base utilizável local-first para uma estação Linux voltada �
 - Acesso remoto ou exposição da API local à rede.
 - VRAM compartilhada, divisão automática de modelos ou execução cooperativa entre GPUs AMD e NVIDIA.
 - Instalação automática de drivers, alterações no kernel, overclock, formatação, particionamento ou operações destrutivas de armazenamento.
-- Interface gráfica, automação de agentes, ComfyUI, Whisper, n8n ou outras integrações opcionais.
+- Automação de agentes, ComfyUI, Whisper, n8n ou outras integrações opcionais.
 - Declarações de compatibilidade de hardware sem validação reproduzível.
 
 ## 4. Armazenamento e disco externo opcional

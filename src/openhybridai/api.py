@@ -4,6 +4,7 @@ import json
 import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from urllib.parse import urlsplit
 
 from . import __version__
@@ -26,6 +27,14 @@ from .storage_guard import StorageGuardError
 from .managed_dispatch import ManagedDispatch, guard_configuration
 
 _MAX_BODY_BYTES = 1024 * 1024
+_GUI_ASSETS = {
+    "/": ("gui/index.html", "text/html; charset=utf-8"),
+    "/assets/app.css": ("gui/app.css", "text/css; charset=utf-8"),
+    "/assets/app.js": ("gui/app.js", "text/javascript; charset=utf-8"),
+}
+_GUI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
+            "connect-src 'self'; img-src 'none'; font-src 'none'; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 class BoundedHTTPServer(ThreadingHTTPServer):
@@ -134,6 +143,23 @@ def make_server(port=8765):
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_gui_asset(self, route):
+            asset = _GUI_ASSETS.get(route)
+            if asset is None:
+                return False
+            resource_path, content_type = asset
+            body = files("openhybridai").joinpath(*resource_path.split("/")).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", _GUI_CSP)
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+
         def do_GET(self):
             if not self._trusted_request():
                 return
@@ -144,6 +170,8 @@ def make_server(port=8765):
 
         def _get(self):
             route = urlsplit(self.path).path
+            if self._send_gui_asset(route):
+                return
             if route not in {"/v1/storage", "/v1/system", "/v1/resources"}:
                 paths.require_ready()
             if route == "/health":
