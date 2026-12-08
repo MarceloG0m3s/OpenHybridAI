@@ -97,10 +97,10 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #28 | Mixed engine concurrency | Merged; reference foreground validation completed |
 | #29 | Managed runtime residency | Merged; reference reuse, expiry and shutdown validated |
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
-| #31 | Desktop responsiveness validation | Planned |
-| #32 | GUI foundation | Implemented; Bolt detected by the updated API; visual/responsive acceptance pending |
+| #31 | Desktop responsiveness validation | Collector implemented; physical Bazzite validation pending |
+| #32 | GUI foundation | Implemented; local models visible; chat visual/responsive acceptance pending |
 | #33 | Hardware dashboard | Implemented; reference-workstation visual acceptance pending |
-| #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Bolt installed and inference validated through AMD Ollama and OpenHybridAI API; NVIDIA API validation pending |
+| #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; regular-browser acceptance pending |
 | #35 | Scheduler and runtime manager | Planned |
 | #36 | Settings and diagnostics | Planned |
 
@@ -482,10 +482,10 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #28 | Concorrência multimotor | Merge e validação de referência foreground concluídos |
 | #29 | Residência de runtimes gerenciados | Merge e validação de reutilização, expiração e encerramento na referência |
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
-| #31 | Validação da responsividade do desktop | Planejado |
-| #32 | Fundação da interface gráfica | Implementada; Bolt detectado pela API atualizada; aceitação visual/responsiva pendente |
+| #31 | Validação da responsividade do desktop | Coletor implementado; validação física na Bazzite pendente |
+| #32 | Fundação da interface gráfica | Implementada; modelos locais visíveis; aceitação visual/responsiva da conversa pendente |
 | #33 | Dashboard de hardware | Implementado; aceitação visual na estação de referência pendente |
-| #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Bolt instalado e inferência validada via Ollama AMD e API OpenHybridAI; validação da API NVIDIA pendente |
+| #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; aceitação no navegador habitual pendente |
 | #35 | Gerenciador de escalonamento e runtimes | Planejado |
 | #36 | Configurações e diagnósticos | Planejado |
 

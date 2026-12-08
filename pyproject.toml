@@ -19,4 +19,4 @@ openhybridai = "openhybridai.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-openhybridai = ["gui/*.html", "gui/*.css", "gui/*.js"]
+openhybridai = ["desktop_probe.html", "gui/*.html", "gui/*.css", "gui/*.js"]

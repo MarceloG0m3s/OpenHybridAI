@@ -118,6 +118,8 @@ These are reference paths, not mandatory paths for every installation. The appli
 
 OpenHybridAI is in **early development**.
 
+The opt-in [desktop responsiveness collector](docs/DESKTOP_VALIDATION.md) records browser-side frame and input-event scheduling proxies alongside local resource telemetry during a guarded background inference. It does not establish physical display latency; the reference Bazzite workstation run remains pending.
+
 The repository contains a working local-first command-line and loopback HTTP foundation, persistent state, independent Ollama runtimes, resource telemetry, priority scheduling, opt-in adaptive Desktop Guard and experimental two-runtime admission. The read-only Resident Model Manager has been validated through natural expiration on both reference GPUs. Bounded retention and resident-aware routing have been validated experimentally. The supervised internal llama-server lifecycle manager was validated on both reference GPUs ([PR #22](https://github.com/MarceloG0m3s/OpenHybridAI/pull/22#issuecomment-7269031384)); the managed catalog alone never starts containers; explicit managed API execution requires a separate opt-in; see the [roadmap](ROADMAP.md) and [MVP scope](docs/MVP_SCOPE.md). It does not yet provide a stable application release, installer, or complete end-user setup procedure.
 
 The project will distinguish clearly between implemented, experimentally validated, planned, and unsupported capabilities.
@@ -282,6 +284,8 @@ O ambiente de desenvolvimento Linux de referência separa os ativos grandes de I
 Esses são caminhos de referência, não caminhos obrigatórios para toda instalação. A aplicação deverá permitir locais configuráveis e não poderá depender de nomes fixos de dispositivos de armazenamento.
 
 ## Status do projeto
+
+O [coletor de responsividade do desktop](docs/DESKTOP_VALIDATION.md) é opcional e registra aproximações de agendamento de quadros/eventos no navegador junto à telemetria local durante uma inferência protegida em segundo plano. Ele não comprova latência física da tela; a execução na estação de referência com Bazzite permanece pendente.
 
 O OpenHybridAI está em **estágio inicial de desenvolvimento**.
 
