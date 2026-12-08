@@ -17,6 +17,7 @@ class GUIAssetContractTests(unittest.TestCase):
         requested_paths = re.findall(r"getJson\([\"']([^\"']+)[\"']\)", self.script)
         self.assertCountEqual(requested_paths, ["/health", "/v1/runtimes",
                                                 "/v1/runtimes", "/v1/runtimes",
+                                                "/v1/runtimes", "/v1/scheduler",
                                                 "/v1/system", "/v1/resources",
                                                 "/v1/chat/status", "/v1/settings/nvidia"])
         self.assertNotRegex(self.script, r"https?://")
@@ -69,6 +70,21 @@ class GUIAssetContractTests(unittest.TestCase):
         self.assertIn('href="#models"', self.html)
         self.assertIn('id="overview"', self.html)
         self.assertIn('id="models"', self.html)
+
+    def test_execution_view_is_directly_navigable(self):
+        self.assertIn('href="#execution"', self.html)
+        self.assertIn('id="execution"', self.html)
+
+    def test_execution_view_has_queue_runtime_and_accessible_status_regions(self):
+        self.assertIn('aria-labelledby="execution-queue-title"', self.html)
+        self.assertIn('aria-labelledby="execution-runtimes-title"', self.html)
+        self.assertIn('id="execution-status"', self.html)
+        self.assertIn('aria-live="polite"', self.html)
+
+    def test_execution_columns_collapse_for_narrow_screens(self):
+        layout = self.styles.split(".execution-grid {", 1)[1].split("}", 1)[0]
+        self.assertIn("auto-fit", layout)
+        self.assertIn("min(100%", layout)
 
 
 if __name__ == "__main__":

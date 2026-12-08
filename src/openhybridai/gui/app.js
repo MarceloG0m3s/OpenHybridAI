@@ -231,6 +231,40 @@ function normalizeResources(payload) {
   };
 }
 
+function normalizeExecutionStatus(schedulerPayload, runtimePayload) {
+  const source = isRecord(schedulerPayload) ? schedulerPayload : {};
+  const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const waitSeconds = nullableNumber(source.wait_seconds);
+  const scheduler = {
+    state: "unknown",
+    active: count(source.active),
+    pending: count(source.pending),
+    maxActive: count(source.max_active),
+    maxPending: count(source.max_pending),
+    waitSeconds,
+    uncertain: typeof source.execution_state_uncertain === "boolean"
+      ? source.execution_state_uncertain : null,
+    activeRuntimes: Array.isArray(source.active_runtimes)
+      ? source.active_runtimes.filter((item) => typeof item === "string" && item.trim()) : [],
+    residentRuntimes: Array.isArray(source.resident_runtimes)
+      ? source.resident_runtimes.filter((item) => typeof item === "string" && item.trim()) : [],
+  };
+  if ([scheduler.active, scheduler.pending, scheduler.maxActive, scheduler.maxPending, waitSeconds]
+    .every((value) => value !== null)) scheduler.state = "available";
+  return { scheduler, runtimes: normalizeRuntimeCatalog(runtimePayload) };
+}
+
+async function fetchExecutionStatus() {
+  const [scheduler, runtimes] = await Promise.allSettled([
+    getJson("/v1/scheduler"), getJson("/v1/runtimes"),
+  ]);
+  const result = normalizeExecutionStatus(
+    scheduler.status === "fulfilled" ? scheduler.value : null,
+    runtimes.status === "fulfilled" ? runtimes.value : null,
+  );
+  return { ...result, checkedAt: new Date() };
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -278,6 +312,67 @@ function renderRuntimeRows(rows, list) {
       card.append(element("p", "empty-state", empty));
     }
     list.append(card);
+  }
+}
+
+function executionValue(value, suffix = "") {
+  return value === null ? "Desconhecido"
+    : `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value)}${suffix}`;
+}
+
+function renderExecutionStatus(data, root) {
+  const scheduler = data.scheduler;
+  const status = root.querySelector("#execution-status");
+  const queue = root.querySelector("#execution-queue");
+  const uncertainty = root.querySelector("#execution-uncertainty");
+  const runtimeNames = root.querySelector("#execution-runtime-names");
+  const checkedAt = root.querySelector("#execution-checked-at");
+  const runtimeList = root.querySelector("#execution-runtimes");
+  const metrics = [
+    ["Inferências ativas", scheduler.active], ["Na fila", scheduler.pending],
+    ["Limite ativo", scheduler.maxActive], ["Limite da fila", scheduler.maxPending],
+    ["Espera máxima", scheduler.waitSeconds === null ? null : scheduler.waitSeconds],
+  ];
+  status.textContent = scheduler.state === "available"
+    ? "Estado da fila consultado." : "Estado da fila desconhecido; verifique a API local.";
+  queue.replaceChildren();
+  for (const [label, value] of metrics) {
+    const item = element("div", "hardware-value");
+    const suffix = label === "Espera máxima" && value !== null ? " s" : "";
+    item.append(element("span", "", label), element("strong", "", executionValue(value, suffix)));
+    queue.append(item);
+  }
+  uncertainty.textContent = scheduler.uncertain === true
+    ? "Incerto: a API não consegue confirmar o estado de execução."
+    : scheduler.uncertain === false ? "Estado de execução sem incerteza informada."
+      : "Incerteza do estado de execução: desconhecida.";
+  uncertainty.className = scheduler.uncertain === true ? "empty-state execution-uncertain" : "empty-state";
+  const active = scheduler.activeRuntimes.length ? scheduler.activeRuntimes.join(", ") : "Não informado";
+  const resident = scheduler.residentRuntimes.length ? scheduler.residentRuntimes.join(", ") : "Não informado";
+  runtimeNames.textContent = `Runtimes ativos informados: ${active}. Residentes: ${resident}.`;
+  checkedAt.dateTime = data.checkedAt.toISOString();
+  checkedAt.textContent = data.checkedAt.toLocaleString("pt-BR");
+
+  runtimeList.replaceChildren();
+  if (data.runtimes.length === 0) {
+    runtimeList.append(element("p", "empty-state", "Nenhum runtime informado."));
+    return;
+  }
+  for (const runtime of data.runtimes) {
+    const card = element("article", "runtime-card");
+    card.append(element("h4", "", runtime.name));
+    const availability = runtime.state === "available" ? "Disponível — inventário acessível"
+      : runtime.state === "unavailable" ? "Indisponível"
+        : runtime.state === "configured" ? "Configurado — isso não confirma processo ativo"
+          : "Estado desconhecido";
+    const state = element("p", "execution-runtime-state", availability);
+    state.dataset.state = runtime.state;
+    card.append(state);
+    const processState = scheduler.activeRuntimes.includes(runtime.name) ? "Processo informado como ativo"
+      : scheduler.residentRuntimes.includes(runtime.name) ? "Processo informado como residente"
+        : "Processo ativo não informado";
+    card.append(element("p", "muted", processState));
+    runtimeList.append(card);
   }
 }
 
@@ -420,12 +515,13 @@ async function fetchHardware() {
 }
 
 function selectView() {
-  const selected = ["models", "chat", "hardware", "integrations"].includes(window.location.hash.slice(1))
+  const selected = ["models", "chat", "execution", "hardware", "integrations"].includes(window.location.hash.slice(1))
     ? window.location.hash.slice(1) : "overview";
   const root = document.getElementById("app");
   root.querySelector("#overview").hidden = selected !== "overview";
   root.querySelector("#models").hidden = selected !== "models";
   root.querySelector("#chat").hidden = selected !== "chat";
+  root.querySelector("#execution").hidden = selected !== "execution";
   root.querySelector("#hardware").hidden = selected !== "hardware";
   root.querySelector("#integrations").hidden = selected !== "integrations";
   for (const link of document.querySelectorAll(".navigation a")) {
@@ -603,6 +699,7 @@ async function refresh() {
   button.disabled = true;
   root.querySelector("#api-status").textContent = "Consultando…";
   const hardwareRequest = fetchHardware();
+  const executionRequest = fetchExecutionStatus();
   try {
     const [chatStatus, runtimePayload] = await Promise.all([
       getJson("/v1/chat/status"), getJson("/v1/runtimes"),
@@ -621,6 +718,7 @@ async function refresh() {
   } catch (_error) {
     renderError(root);
   }
+  renderExecutionStatus(await executionRequest, root);
   try {
     renderHardware(await hardwareRequest, root);
   } finally {
