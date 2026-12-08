@@ -97,7 +97,7 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #28 | Mixed engine concurrency | Merged; reference foreground validation completed |
 | #29 | Managed runtime residency | Merged; reference reuse, expiry and shutdown validated |
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
-| #31 | Desktop responsiveness validation | Planned |
+| #31 | Desktop responsiveness validation | Collector implemented; physical Bazzite validation pending |
 | #32 | GUI foundation | Implemented; Bazzite model-identification check pending |
 | #33 | Hardware dashboard | Implemented; reference-workstation visual acceptance pending |
 | #34 | AI chat interface | Planned |
@@ -482,7 +482,7 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #28 | Concorrência multimotor | Merge e validação de referência foreground concluídos |
 | #29 | Residência de runtimes gerenciados | Merge e validação de reutilização, expiração e encerramento na referência |
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
-| #31 | Validação da responsividade do desktop | Planejado |
+| #31 | Validação da responsividade do desktop | Coletor implementado; validação física na Bazzite pendente |
 | #32 | Fundação da interface gráfica | Implementada; identificação dos modelos na Bazzite pendente |
 | #33 | Dashboard de hardware | Implementado; aceitação visual na estação de referência pendente |
 | #34 | Interface de chat com IA | Planejado |

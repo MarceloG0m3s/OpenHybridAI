@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>OpenHybridAI — Desktop responsiveness probe / Teste de responsividade</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; }
+    body { box-sizing: border-box; margin: 0; min-height: 100vh; padding: 2rem;
+      display: grid; place-items: center; background: #101820; color: #e9f0f5; }
+    main { width: min(42rem, 100%); }
+    h1 { font-size: clamp(1.5rem, 4vw, 2.4rem); }
+    .panel { padding: 1.25rem; border: 1px solid #496070; border-radius: 1rem;
+      background: #182630; }
+    #phase { font-size: 1.4rem; font-weight: 700; }
+    #status { min-height: 1.5em; color: #afd7eb; }
+    .pulse { width: 4rem; height: 4rem; margin: 1.5rem auto; border-radius: 50%;
+      background: #57c7a4; animation: pulse 1.2s ease-in-out infinite alternate; }
+    @keyframes pulse { from { transform: scale(.65); opacity: .55; }
+      to { transform: scale(1); opacity: 1; } }
+    .note { color: #bfccd5; font-size: .95rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>OpenHybridAI — Desktop responsiveness check / Teste de responsividade do desktop</h1>
+    <section class="panel" aria-live="polite">
+      <div id="phase">Waiting for the collector / Aguardando o coletor</div>
+      <div class="pulse" aria-hidden="true"></div>
+      <div id="status">Keep this page visible. Press Space or click from time to time; key values are not recorded.<br>Mantenha esta página visível. Pressione Espaço ou clique de vez em quando; nenhuma tecla pressionada é registrada.</div>
+    </section>
+    <p class="note">The page measures animation-frame scheduling and its own response to input events. It does not measure physical display latency.<br>A página mede o agendamento de quadros e sua própria resposta a eventos de entrada. Ela não mede a latência física da tela.</p>
+  </main>
+  <script>
+    (() => {
+      const token = decodeURIComponent(location.hash.slice(1));
+      const phaseNode = document.getElementById("phase");
+      const statusNode = document.getElementById("status");
+      const phases = new Set(["waiting", "baseline", "load", "recovery", "complete"]);
+      const display = {
+        width: screen.width,
+        height: screen.height,
+        device_pixel_ratio: window.devicePixelRatio || 1
+      };
+      let phase = "waiting";
+      let previousFrame = null;
+      let pendingInput = null;
+      let frameIntervals = [];
+      let eventDelays = [];
+      let connected = false;
+      const phaseNames = {
+        waiting: "Waiting for the operator / Aguardando o operador",
+        baseline: "Baseline / Linha de base",
+        load: "Background inference / Inferência em segundo plano",
+        recovery: "Recovery / Recuperação",
+        complete: "Run complete / Teste concluído"
+      };
+      const messages = {
+        missingToken: "Missing run token. Open the URL printed by the collector. / Token ausente. Abra o endereço exibido pelo coletor.",
+        lost: "Collector connection lost. Keep this page open and contact the operator. / Conexão com o coletor perdida. Mantenha a página aberta e avise o operador.",
+        waiting: "Waiting for the local collector connection. / Aguardando conexão com o coletor local.",
+        complete: "The collector has finished. You may close this page. / O coletor terminou. Você pode fechar esta página.",
+        hidden: "Return to this page to resume the visible measurement. / Volte a esta página para retomar a medição visível.",
+        visible: "Keep this page visible. Press Space or click from time to time; key values are not recorded. / Mantenha esta página visível. Pressione Espaço ou clique de vez em quando; nenhuma tecla pressionada é registrada."
+      };
+
+      function captureInput(event) {
+        if (!event.isTrusted || (event.type === "keydown" && event.repeat)) return;
+        pendingInput = event.timeStamp;
+        if (event.type === "keydown" && event.key === " ") event.preventDefault();
+      }
+
+      document.addEventListener("keydown", captureInput, { passive: false });
+      document.addEventListener("pointerdown", captureInput);
+
+      function onFrame(timestamp) {
+        if (document.visibilityState === "visible" && phases.has(phase)
+            && phase !== "waiting" && phase !== "complete") {
+          if (previousFrame !== null && timestamp > previousFrame) {
+            frameIntervals.push(timestamp - previousFrame);
+          }
+          if (pendingInput !== null && timestamp >= pendingInput) {
+            eventDelays.push(timestamp - pendingInput);
+            pendingInput = null;
+          }
+          previousFrame = timestamp;
+        } else {
+          previousFrame = null;
+          pendingInput = null;
+        }
+        requestAnimationFrame(onFrame);
+      }
+
+      async function flush() {
+        if (!token || !connected) return;
+        const phaseAtSend = phase;
+        if (!phases.has(phaseAtSend)) return;
+        const visible = document.visibilityState === "visible";
+        if (!visible) {
+          frameIntervals = [];
+          eventDelays = [];
+        }
+        const body = {
+          phase: phaseAtSend,
+          visible,
+          frame_intervals_ms: frameIntervals.splice(0),
+          event_delays_ms: eventDelays.splice(0),
+          display
+        };
+        try {
+          const response = await fetch("/api/samples", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Probe-Token": token },
+            body: JSON.stringify(body),
+            cache: "no-store"
+          });
+          if (!response.ok) throw new Error("sample batch rejected");
+        } catch (_error) {
+          statusNode.innerHTML = messages.lost.replace(" / ", "<br>");
+        }
+      }
+
+      async function poll() {
+        if (!token) {
+          statusNode.innerHTML = messages.missingToken.replace(" / ", "<br>");
+          return;
+        }
+        try {
+          const response = await fetch("/api/state", {
+            headers: { "X-Probe-Token": token }, cache: "no-store"
+          });
+          if (!response.ok) throw new Error("collector unavailable");
+          const state = await response.json();
+          connected = true;
+          if (phases.has(state.phase) && state.phase !== phase) {
+            frameIntervals = [];
+            eventDelays = [];
+            previousFrame = null;
+            pendingInput = null;
+            phase = state.phase;
+            phaseNode.textContent = phaseNames[phase];
+          }
+          if (phase === "complete") {
+            statusNode.innerHTML = messages.complete.replace(" / ", "<br>");
+          } else if (document.visibilityState !== "visible") {
+            statusNode.innerHTML = messages.hidden.replace(" / ", "<br>");
+          } else {
+            statusNode.innerHTML = messages.visible.replace(" / ", "<br>");
+          }
+        } catch (_error) {
+          connected = false;
+          statusNode.innerHTML = messages.waiting.replace(" / ", "<br>");
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => { flush(); poll(); });
+      requestAnimationFrame(onFrame);
+      poll();
+      window.setInterval(poll, 250);
+      window.setInterval(flush, 1000);
+    })();
+  </script>
+</body>
+</html>
