@@ -18,7 +18,8 @@ class HardwareGUIContractTests(unittest.TestCase):
         self.assertCountEqual(routes, ["/health", "/v1/runtimes", "/v1/runtimes",
                                       "/v1/runtimes", "/v1/runtimes", "/v1/scheduler",
                                       "/v1/system", "/v1/resources",
-                                       "/v1/chat/status", "/v1/settings/nvidia"])
+                                       "/v1/chat/status", "/v1/settings/nvidia",
+                                       "/v1/models/catalog", "/v1/models/catalog"])
         self.assertNotRegex(self.script, r"https?://")
         for path in ("/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia"):
             self.assertIn(f'"{path}"', self.script)

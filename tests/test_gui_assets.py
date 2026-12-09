@@ -19,7 +19,8 @@ class GUIAssetContractTests(unittest.TestCase):
                                                 "/v1/runtimes", "/v1/runtimes",
                                                 "/v1/runtimes", "/v1/scheduler",
                                                 "/v1/system", "/v1/resources",
-                                                "/v1/chat/status", "/v1/settings/nvidia"])
+                                                "/v1/chat/status", "/v1/settings/nvidia",
+                                                "/v1/models/catalog", "/v1/models/catalog"])
         self.assertNotRegex(self.script, r"https?://")
         self.assertIn('"/v1/inference"', self.script)
         self.assertIn('"/v1/nvidia/chat"', self.script)
@@ -70,6 +71,18 @@ class GUIAssetContractTests(unittest.TestCase):
         self.assertIn('href="#models"', self.html)
         self.assertIn('id="overview"', self.html)
         self.assertIn('id="models"', self.html)
+
+    def test_models_view_contains_curated_catalog_and_live_download_status(self):
+        self.assertIn('id="model-catalog-list"', self.html)
+        self.assertIn('id="model-download-status"', self.html)
+        self.assertIn('aria-live="polite"', self.html)
+        self.assertIn("function renderModelCatalog", self.script)
+
+    def test_model_download_requires_confirmation_and_bounded_progress_polling(self):
+        flow = self.script.split("async function startModelDownload", 1)[1].split("\n}", 1)[0]
+        self.assertIn("window.confirm", flow)
+        self.assertIn("confirmed: true", flow)
+        self.assertIn("MAX_MODEL_DOWNLOAD_POLLS", self.script)
 
     def test_execution_view_is_directly_navigable(self):
         self.assertIn('href="#execution"', self.html)

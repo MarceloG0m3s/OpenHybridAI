@@ -111,6 +111,51 @@ class LocalAPITests(unittest.TestCase):
             self.assertEqual(json.loads(body), resources)
         discover.assert_called_once()
 
+    def test_curated_model_catalog_is_a_same_origin_read_only_route(self):
+        expected = {"models": [{"alias": "qwen3:1.7b-q4_K_M"}]}
+        with patch("openhybridai.api.catalog_models", return_value=expected) as catalog:
+            status, _headers, body = self.get("/v1/models/catalog")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), expected)
+        catalog.assert_called_once()
+
+    def test_model_download_requires_exact_curated_request_and_confirmation(self):
+        with patch.object(self.server.model_pull_manager, "start") as start:
+            self.assertEqual(self.post("/v1/models/download", {
+                "runtime": "amd", "model": "arbitrary:tag", "confirmed": True
+            })[0], 400)
+            self.assertEqual(self.post("/v1/models/download", {
+                "runtime": "amd", "model": "qwen3:1.7b-q4_K_M", "confirmed": False
+            })[0], 403)
+            start.assert_not_called()
+
+    def test_confirmed_model_download_queues_only_for_available_runtime(self):
+        job = {"id": "a" * 32, "runtime": "amd", "model": "qwen3:1.7b-q4_K_M",
+               "state": "starting", "percent": None}
+        with patch("openhybridai.api.probe_runtimes", return_value={
+            "amd": {"state": "available"}, "nvidia": {"state": "unavailable"},
+        }), patch.object(self.server.model_pull_manager, "start", return_value=job) as start:
+            status, body = self.post("/v1/models/download", {
+                "runtime": "amd", "model": "qwen3:1.7b-q4_K_M", "confirmed": True
+            })
+        self.assertEqual(status, 202)
+        self.assertEqual(json.loads(body), job)
+        self.assertEqual(start.call_args.args[0:2], ("amd", "qwen3:1.7b-q4_K_M"))
+
+    def test_model_download_refuses_unavailable_runtime_without_starting_pull(self):
+        with patch("openhybridai.api.probe_runtimes", return_value={
+            "amd": {"state": "unavailable"},
+        }), patch.object(self.server.model_pull_manager, "start") as start:
+            status, _body = self.post("/v1/models/download", {
+                "runtime": "amd", "model": "qwen3:1.7b-q4_K_M", "confirmed": True
+            })
+        self.assertEqual(status, 503)
+        start.assert_not_called()
+
+    def test_model_download_status_rejects_unknown_jobs(self):
+        status, _headers, _body = self.get(f"/v1/models/download/{'f' * 32}")
+        self.assertEqual(status, 404)
+
     def test_hardware_routes_preserve_host_and_origin_checks(self):
         for route in ("/v1/system", "/v1/resources"):
             for headers in ({"Origin": "https://example.invalid"},
@@ -316,12 +361,11 @@ class LocalAPITests(unittest.TestCase):
                 {"Content-Type": "application/json", "Origin": origin})
         self.assertEqual(status, 200)
 
-    def test_catalog_endpoints_are_not_part_of_nemotron_phase(self):
-        for path in ("/v1/models/catalog", "/v1/models/pulls/" + "a" * 32):
-            self.assertEqual(self.get(path)[0], 404)
+    def test_legacy_model_pull_routes_remain_unavailable(self):
+        self.assertEqual(self.get("/v1/models/pulls/" + "a" * 32)[0], 404)
         self.assertEqual(self.post("/v1/models/pulls", {"runtime": "amd",
-                                                         "model": "qwen3:1.7b-q4_K_M",
-                                                         "confirmed": True})[0], 404)
+                                                        "model": "qwen3:1.7b-q4_K_M",
+                                                        "confirmed": True})[0], 404)
 
     def test_residency_unknown_runtime_no_backend(self):
         with patch("openhybridai.api.create_runtime") as client:
