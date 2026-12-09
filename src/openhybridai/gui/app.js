@@ -765,6 +765,20 @@ function appendChatMessage(role, text, label = null) {
   document.getElementById("chat-messages").append(item);
 }
 
+function inferenceErrorMessage(payload) {
+  const reasons = Array.isArray(payload?.reasons) ? payload.reasons : [];
+  if (reasons.includes("ram_low")) {
+    return "Inferência bloqueada por pouca memória RAM disponível. Feche aplicativos ou abas que não estiver usando e tente novamente.";
+  }
+  if (reasons.includes("target_vram_low")) {
+    return "Inferência bloqueada por pouca memória disponível na placa de vídeo (VRAM). Feche outros aplicativos que usam essa GPU e tente novamente.";
+  }
+  if (reasons.includes("swap_occupancy_high")) {
+    return "Inferência bloqueada porque a memória de troca (swap) está muito ocupada. Feche aplicativos ou abas que não estiver usando e tente novamente.";
+  }
+  return "Não foi possível concluir a inferência. Confira os runtimes e a conexão local.";
+}
+
 async function submitChat(event) {
   event.preventDefault();
   const prompt = document.getElementById("chat-prompt").value.trim();
@@ -797,14 +811,16 @@ async function submitChat(event) {
         : { model: selectedRoute.model, prompt, provider: "local", runtime: selectedRoute.runtime }),
     });
     const result = await response.json();
-    if (!response.ok || typeof result.response !== "string") {
-      throw new Error("A inferência não foi concluída.");
+    if (!response.ok || typeof result?.response !== "string") {
+      error.textContent = inferenceErrorMessage(remote ? null : result);
+      error.hidden = false;
+      return;
     }
     appendChatMessage("user", prompt);
     appendChatMessage("assistant", result.response, remote ? "Nemotron 3 Ultra — API NVIDIA" : selectedRoute.label);
     document.getElementById("chat-prompt").value = "";
   } catch (_requestError) {
-    error.textContent = "Não foi possível concluir a inferência. Confira os runtimes e a conexão local.";
+    error.textContent = inferenceErrorMessage(null);
     error.hidden = false;
   } finally {
     button.disabled = false;

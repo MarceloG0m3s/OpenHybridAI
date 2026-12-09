@@ -31,6 +31,31 @@ process.stdout.write(JSON.stringify(context.normalizeRuntimeCatalog(payload)));
 '''
 
 
+@unittest.skipUnless(NODE, "Node.js is required for GUI message behavior")
+class InferenceErrorMessageTests(unittest.TestCase):
+    def message(self, payload):
+        harness = NODE_HARNESS.replace("normalizeRuntimeCatalog", "inferenceErrorMessage")
+        result = subprocess.run([NODE, "-e", harness, str(APP_JS)],
+                                input=json.dumps(payload), text=True,
+                                capture_output=True, check=True)
+        return json.loads(result.stdout)
+
+    def test_memory_reasons_have_specific_actionable_messages(self):
+        for reason, expected in (("ram_low", "RAM"),
+                                 ("target_vram_low", "VRAM"),
+                                 ("swap_occupancy_high", "swap")):
+            with self.subTest(reason=reason):
+                message = self.message({"reasons": [reason]})
+                self.assertIn(expected, message)
+                self.assertIn("tente novamente", message)
+
+    def test_unknown_or_malformed_errors_do_not_expose_backend_details(self):
+        fallback = self.message(None)
+        for payload in ({"reasons": "ram_low"}, {"reasons": ["unknown"]},
+                        {"error": "private backend details"}, {}, []):
+            self.assertEqual(self.message(payload), fallback)
+
+
 @unittest.skipUnless(NODE, "Node.js is optional; browser normalization cases require it")
 class RuntimeCatalogBehaviorTests(unittest.TestCase):
     def normalize(self, payload):

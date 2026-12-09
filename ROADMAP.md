@@ -4,6 +4,14 @@
 **Target release / Versão-alvo:** `v0.1.0-alpha`  
 **Project stage / Estágio do projeto:** Early development / Desenvolvimento inicial
 
+**Platform requirement (owner-approved, 2026-12-08):** Windows installation and operation are planned requirements alongside Linux/Bazzite. Future implementation must account for platform-specific paths, installation, runtime startup, and hardware discovery. Windows support must be tested and documented before being advertised as supported; GPU compatibility must be assessed per operating system, driver, and runtime. Include Windows readiness in alpha planning; it is not yet validated.
+
+**Requisito de plataforma (aprovado pelo responsável, 2026-12-08):** Instalação e funcionamento no Windows são requisitos planejados junto ao Linux/Bazzite. As próximas implementações devem considerar caminhos, instalação, inicialização dos runtimes e identificação de hardware específicos de cada sistema. O suporte ao Windows deve ser testado e documentado antes de ser anunciado como disponível; a compatibilidade das GPUs deve ser avaliada por sistema operacional, driver e runtime. Incluir a preparação para Windows no planejamento da alfa; ainda não está validada.
+
+**Skills requirement (owner-approved, 2026-12-08):** Plan support for installing and using skills in OpenHybridAI, including Windows and Linux installation compatibility. Supported skill formats, sources, permissions, and integration behavior remain to be specified and validated. This is planned functionality, not currently implemented support.
+
+**Requisito de skills (aprovado pelo responsável, 2026-12-08):** Planejar suporte à instalação e ao uso de skills no OpenHybridAI, considerando compatibilidade de instalação no Windows e Linux. Formatos, fontes, permissões e comportamento da integração ainda serão especificados e validados. É uma funcionalidade planejada, ainda não implementada.
+
 > **Scope note / Nota de escopo**
 >
 > This roadmap records the current development direction and the proposed sequence of work. A phase marked as planned is not an implemented feature. Technologies named in this document are candidates for evaluation unless explicitly approved and validated.
