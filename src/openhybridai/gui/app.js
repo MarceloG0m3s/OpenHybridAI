@@ -9,6 +9,8 @@ const UNKNOWN_CATALOG = [{
 const BOLT_MODEL = "nemotron-3.5-bolt:e4b-q4_K_M";
 const QWEN_MODEL = "qwen3:4b-instruct-2507-q4_K_M";
 const PRIORITY_STORAGE_KEY = "openhybridai.chat.local-priority.v1";
+const MAX_MODEL_DOWNLOAD_POLLS = 900;
+const MODEL_DOWNLOAD_POLL_MS = 1000;
 let LOCAL_CHAT_ROUTES = [];
 
 function routeValue(runtime, model) {
@@ -162,6 +164,130 @@ async function getJson(path) {
   const response = await fetch(path, { method: "GET", cache: "no-store" });
   if (!response.ok) throw new Error("Local API request failed.");
   return response.json();
+}
+
+function normalizeModelCatalog(payload) {
+  if (!isRecord(payload) || !Array.isArray(payload.models)) return null;
+  const models = payload.models.filter(isRecord).map((model) => ({
+    alias: nullableString(model.alias),
+    name: nullableString(model.name),
+    sizeBytes: nullableNumber(model.size_bytes),
+    minimumVramGib: nullableNumber(model.minimum_vram_gib),
+    runtimes: Array.isArray(model.runtimes) ? model.runtimes.filter(isRecord).map((runtime) => ({
+      runtime: nullableString(runtime.runtime),
+      state: ["available", "unavailable"].includes(runtime.state) ? runtime.state : "unknown",
+      installed: runtime.installed === true,
+      authorized: runtime.authorized === true,
+      gpuName: nullableString(runtime.gpu_name),
+      vramTotalBytes: nullableNumber(runtime.vram_total_bytes),
+      compatibility: ["recommended", "insufficient_vram", "unknown"].includes(runtime.compatibility)
+        ? runtime.compatibility : "unknown",
+    })).filter((runtime) => runtime.runtime) : [],
+  })).filter((model) => model.alias && model.name);
+  return { models, compatibilityNote: nullableString(payload.compatibility_note) };
+}
+
+function modelSizeLabel(bytes) {
+  if (bytes === null) return "Tamanho não informado";
+  return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(bytes / 1_000_000_000)} GB para baixar`;
+}
+
+function compatibilityLabel(runtime) {
+  if (runtime.state !== "available") return "Runtime indisponível";
+  if (runtime.compatibility === "recommended") return "VRAM atende à estimativa; execução não testada";
+  if (runtime.compatibility === "insufficient_vram") return "VRAM abaixo da estimativa; pode exigir CPU/RAM ou falhar";
+  return "Compatibilidade de VRAM desconhecida";
+}
+
+function renderModelCatalog(data, root = document) {
+  const list = root.querySelector("#model-catalog-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (!data || data.models.length === 0) {
+    list.append(element("p", "empty-state", "Não foi possível carregar modelos gratuitos agora."));
+    return;
+  }
+  for (const model of data.models) {
+    const card = element("article", "model-catalog-card");
+    card.append(element("h4", "", model.name));
+    card.append(element("code", "model-alias", model.alias));
+    const details = [modelSizeLabel(model.sizeBytes),
+      model.minimumVramGib === null ? "VRAM mínima estimada: desconhecida"
+        : `VRAM mínima estimada: ${formatMetric(model.minimumVramGib, " GiB")}`];
+    card.append(element("p", "muted", details.join(" · ")));
+    for (const runtime of model.runtimes) {
+      const row = element("div", "model-runtime-option");
+      const description = element("div", "");
+      description.append(element("strong", "", runtime.runtime.toUpperCase()));
+      const gpu = runtime.gpuName ? ` · ${runtime.gpuName}` : "";
+      description.append(element("p", "muted", `${compatibilityLabel(runtime)}${gpu}`));
+      if (runtime.vramTotalBytes !== null) {
+        description.append(element("p", "muted", `VRAM detectada: ${formatBytes(runtime.vramTotalBytes)}`));
+      }
+      row.append(description);
+      if (runtime.installed && runtime.authorized) {
+        row.append(element("span", "model-installed", "Instalado e autorizado"));
+      } else {
+        const label = runtime.installed ? "Autorizar modelo instalado" : `Baixar para ${runtime.runtime.toUpperCase()}`;
+        const button = element("button", "", label);
+        button.type = "button";
+        button.disabled = runtime.state !== "available";
+        button.addEventListener("click", () => startModelDownload(
+          runtime.runtime, model.alias, button, runtime.installed));
+        row.append(button);
+      }
+      card.append(row);
+    }
+    list.append(card);
+  }
+  const note = root.querySelector("#model-download-status");
+  if (note && data.compatibilityNote) note.textContent = data.compatibilityNote;
+}
+
+function delay(milliseconds) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+async function startModelDownload(runtime, alias, button, installed = false) {
+  const action = installed ? "Concluir a autorização" : "Baixar";
+  const sizeNote = installed ? "O modelo já está armazenado nesse runtime." : "O download pode ocupar vários gigabytes.";
+  if (!window.confirm(`${action} de ${alias} para o runtime ${runtime.toUpperCase()}? ${sizeNote}`)) return;
+  const status = document.getElementById("model-download-status");
+  button.disabled = true;
+  status.textContent = `Preparando download de ${alias}…`;
+  try {
+    const response = await fetch("/v1/models/download", {
+      method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+      body: JSON.stringify({ runtime, model: alias, confirmed: true }),
+    });
+    const job = await response.json();
+    if (!response.ok || typeof job.id !== "string" || !/^[a-f0-9]{32}$/.test(job.id)) {
+      throw new Error("Download não iniciado.");
+    }
+    let finished = false;
+    for (let attempt = 0; attempt < MAX_MODEL_DOWNLOAD_POLLS; attempt += 1) {
+      const current = await getJson(`/v1/models/download/${job.id}`);
+      const percent = Number.isFinite(current.percent) ? ` (${current.percent}%)` : "";
+      status.textContent = `${typeof current.message === "string" ? current.message : "Download em andamento…"}${percent}`;
+      if (["completed", "failed"].includes(current.state)) {
+        finished = true;
+        if (current.state === "completed") {
+          status.textContent = "Download concluído. Atualizando o catálogo…";
+          const catalog = normalizeModelCatalog(await getJson("/v1/models/catalog"));
+          renderModelCatalog(catalog);
+        } else {
+          status.textContent = "Não foi possível concluir o download ou autorizar o modelo.";
+        }
+        break;
+      }
+      await delay(MODEL_DOWNLOAD_POLL_MS);
+    }
+    if (!finished) status.textContent = "A consulta de progresso atingiu o limite. O download pode continuar no runtime; atualize o catálogo depois.";
+  } catch (_error) {
+    status.textContent = "Não foi possível iniciar ou acompanhar o download. Confira o runtime e tente atualizar o catálogo.";
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function fetchStatus() {
@@ -700,6 +826,11 @@ async function refresh() {
   root.querySelector("#api-status").textContent = "Consultando…";
   const hardwareRequest = fetchHardware();
   const executionRequest = fetchExecutionStatus();
+  try {
+    renderModelCatalog(normalizeModelCatalog(await getJson("/v1/models/catalog")));
+  } catch (_error) {
+    renderModelCatalog(null);
+  }
   try {
     const [chatStatus, runtimePayload] = await Promise.all([
       getJson("/v1/chat/status"), getJson("/v1/runtimes"),

@@ -31,6 +31,12 @@ from .nvidia_api import (
     generate as generate_nvidia,
     save_api_key as save_nvidia_api_key,
 )
+from .model_catalog import (
+    ModelPullManager,
+    catalog as catalog_models,
+    model_entry,
+    persist_authorized_model,
+)
 
 _MAX_BODY_BYTES = 1024 * 1024
 _BOLT_MODEL = "nemotron-3.5-bolt:e4b-q4_K_M"
@@ -51,6 +57,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         self.slots = threading.BoundedSemaphore(8)
         self.resource_manager = None
         self.residency_manager = None
+        self.model_pull_manager = None
         super().__init__(*args, **kwargs)
 
     def server_close(self):
@@ -205,6 +212,15 @@ def make_server(port=8765):
                                "cuda_cache_enabled": settings["cuda_cache_enabled"]}
                         for name, settings in config["managed_runtimes"].items()}
                 self._send_json(200, result)
+            elif route == "/v1/models/catalog":
+                self._send_json(200, catalog_models(config))
+            elif route.startswith("/v1/models/download/"):
+                job_id = route.removeprefix("/v1/models/download/")
+                if (len(job_id) != 32 or any(character not in "0123456789abcdef" for character in job_id)):
+                    self._send_json(404, {"error": "Model download not found."})
+                    return
+                job = self.server.model_pull_manager.get(job_id)
+                self._send_json(200 if job else 404, job or {"error": "Model download not found."})
             elif route == "/v1/chat/status":
                 bolt = _BOLT_MODEL
                 amd_models = config["runtimes"].get("amd", {}).get("allowed_models", [])
@@ -283,7 +299,8 @@ def make_server(port=8765):
 
         def _post(self):
             route = urlsplit(self.path).path
-            if route not in {"/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia"}:
+            if route not in {"/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia",
+                             "/v1/models/download"}:
                 self._send_json(404, {"error": "Endpoint not found."})
                 return
             if (self.headers.get_content_type() != "application/json"
@@ -305,6 +322,35 @@ def make_server(port=8765):
                 return
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
+                return
+            if route == "/v1/models/download":
+                if set(payload) != {"runtime", "model", "confirmed"}:
+                    self._send_json(400, {"error": "Unsupported model download fields."})
+                    return
+                runtime_name, alias = payload.get("runtime"), payload.get("model")
+                if (not isinstance(runtime_name, str) or not isinstance(alias, str)
+                        or payload.get("confirmed") is not True):
+                    self._send_json(403, {"error": "Confirm the selected local model download first."})
+                    return
+                definition = model_entry(alias)
+                if (definition is None or runtime_name not in definition["runtimes"]
+                        or runtime_name not in config["runtimes"]):
+                    self._send_json(400, {"error": "Model or runtime is not in the curated catalog."})
+                    return
+                if probe_runtimes(config).get(runtime_name, {}).get("state") != "available":
+                    self._send_json(503, {"error": "Selected Ollama runtime is unavailable."})
+                    return
+                settings = config["runtimes"][runtime_name]
+                try:
+                    job = self.server.model_pull_manager.start(
+                        runtime_name, alias, settings["base_url"])
+                except RuntimeError:
+                    self._send_json(409, {"error": "Another model download is already running."})
+                    return
+                except ValueError:
+                    self._send_json(400, {"error": "Model download request is not supported."})
+                    return
+                self._send_json(202, job)
                 return
             if route == "/v1/settings/nvidia":
                 if set(payload) != {"api_key"} or not isinstance(payload.get("api_key"), str):
@@ -621,6 +667,8 @@ def make_server(port=8765):
 
     server = BoundedHTTPServer(("127.0.0.1", port), Handler)
     server.resource_manager = manager
+    server.model_pull_manager = ModelPullManager(
+        lambda runtime, alias: persist_authorized_model(paths, config, runtime, alias))
     if residency:
         server.residency_manager = managed
         server.daemon_threads = False
