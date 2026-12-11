@@ -111,7 +111,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; regular-browser acceptance pending |
 | #35 | Scheduler and runtime manager | Merged |
 | #36 | Curated free local model catalog and confirmed downloads | In progress |
-| #37 | Settings and diagnostics | Planned |
+| #37 | Memory messages and platform requirements | Merged |
+| #38 | Read-only settings and diagnostics | Implemented; browser acceptance pending |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -497,7 +498,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; aceitação no navegador habitual pendente |
 | #35 | Gerenciador de escalonamento e runtimes | Merged |
 | #36 | Catálogo gratuito de modelos locais e downloads confirmados | Em andamento |
-| #37 | Configurações e diagnósticos | Planejado |
+| #37 | Mensagens de memória e requisitos de plataforma | Merged |
+| #38 | Configurações e diagnósticos somente leitura | Implementado; aceitação no navegador pendente |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 

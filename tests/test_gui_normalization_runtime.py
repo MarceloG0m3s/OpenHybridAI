@@ -96,5 +96,44 @@ class RuntimeCatalogBehaviorTests(unittest.TestCase):
                 self.assertEqual((row["state"], row["models"]), ("unknown", []))
 
 
+@unittest.skipUnless(NODE, "Node.js is required for diagnostics behavior")
+class DiagnosticBehaviorTests(unittest.TestCase):
+    def lines(self, kind, data):
+        harness = NODE_HARNESS.replace("normalizeRuntimeCatalog", "diagnosticLines").replace(
+            "context.diagnosticLines(payload)", "context.diagnosticLines(payload.kind, payload.data)")
+        result = subprocess.run([NODE, "-e", harness, str(APP_JS)],
+                                input=json.dumps({"kind": kind, "data": data}),
+                                text=True, capture_output=True, check=True)
+        return " ".join(json.loads(result.stdout))
+
+    def test_storage_failure_is_actionable_and_omits_private_details(self):
+        text = self.lines("storage", {"ready": False, "error": "SECRET", "path": "/private"})
+        self.assertIn("permissões", text)
+        self.assertIn("Desconhecido", text)
+        self.assertNotIn("SECRET", text)
+        self.assertNotIn("/private", text)
+
+    def test_disabled_monitor_does_not_claim_disabled_guard(self):
+        text = self.lines("guard", {"enabled": False})
+        self.assertIn("por solicitação", text)
+        self.assertNotIn("proteção desabilitada", text)
+
+    def test_stale_guard_reports_memory_pressure_without_raw_reasons(self):
+        text = self.lines("guard", {"enabled": True, "stale": True, "runtimes": {
+            "amd": {"last_pressure_reasons": ["ram_low", "SECRET"]}}})
+        self.assertIn("antiga", text)
+        self.assertIn("RAM", text)
+        self.assertNotIn("SECRET", text)
+
+    def test_unavailable_runtime_gives_service_guidance(self):
+        text = self.lines("runtimes", {"runtimes": {"amd": {"state": "unavailable", "error": "SECRET"}}})
+        self.assertIn("serviço local", text)
+        self.assertNotIn("SECRET", text)
+
+    def test_malformed_diagnostics_are_unknown(self):
+        for kind in ("health", "storage", "guard", "runtimes"):
+            self.assertIn("desconhecido", self.lines(kind, None))
+
+
 if __name__ == "__main__":
     unittest.main()

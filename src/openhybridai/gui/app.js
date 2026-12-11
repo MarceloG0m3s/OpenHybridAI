@@ -641,7 +641,7 @@ async function fetchHardware() {
 }
 
 function selectView() {
-  const selected = ["models", "chat", "execution", "hardware", "integrations"].includes(window.location.hash.slice(1))
+  const selected = ["models", "chat", "execution", "hardware", "integrations", "diagnostics"].includes(window.location.hash.slice(1))
     ? window.location.hash.slice(1) : "overview";
   const root = document.getElementById("app");
   root.querySelector("#overview").hidden = selected !== "overview";
@@ -649,6 +649,7 @@ function selectView() {
   root.querySelector("#chat").hidden = selected !== "chat";
   root.querySelector("#execution").hidden = selected !== "execution";
   root.querySelector("#hardware").hidden = selected !== "hardware";
+  root.querySelector("#diagnostics").hidden = selected !== "diagnostics";
   root.querySelector("#integrations").hidden = selected !== "integrations";
   for (const link of document.querySelectorAll(".navigation a")) {
     if (link.hash === `#${selected}`) link.setAttribute("aria-current", "page");
@@ -835,11 +836,96 @@ document.getElementById("chat-form").addEventListener("submit", submitChat);
 document.getElementById("nvidia-api-form").addEventListener("submit", saveNvidiaSettings);
 document.getElementById("nvidia-api-remove").addEventListener("click", removeNvidiaSettings);
 
+const DIAGNOSTIC_ROUTES = {
+  health: "/health", storage: "/v1/storage", runtimes: "/v1/runtimes", guard: "/v1/desktop-guard",
+};
+const DIAGNOSTIC_TITLES = {
+  health: "API local", storage: "Armazenamento", runtimes: "Runtimes configurados", guard: "Monitoramento do Desktop Guard",
+};
+
+function diagnosticLines(kind, payload) {
+  if (!isRecord(payload)) return ["Estado desconhecido. Atualize o status para consultar novamente."];
+  const tri = (value) => value === true ? "Sim" : value === false ? "Não" : "Desconhecido";
+  if (kind === "health") return [payload.status === "ok" ? "API respondendo." : "Estado da API desconhecido."];
+  if (kind === "storage") {
+    const lines = [payload.ready === true ? "Armazenamento pronto."
+      : payload.ready === false ? "Armazenamento indisponível. Confira o volume configurado e as permissões de acesso."
+        : "Disponibilidade do armazenamento desconhecida."];
+    for (const [key, label] of [["config", "Configurações"], ["state", "Estado"], ["assets", "Arquivos dos modelos"]]) {
+      const item = isRecord(payload[key]) ? payload[key] : {};
+      lines.push(`${label}: pronto — ${tri(item.ready)}; gravável — ${tri(item.writable)}.`);
+    }
+    return lines;
+  }
+  if (kind === "runtimes") {
+    if (!isRecord(payload.runtimes)) return ["Inventário desconhecido."];
+    const lines = Object.entries(payload.runtimes).map(([name, item]) => {
+      const state = item?.state === "available" ? "inventário disponível; inferência não confirmada"
+        : item?.state === "unavailable" ? "indisponível; confira se o serviço local está iniciado"
+          : "estado desconhecido";
+      return `${name}: ${state}.`;
+    });
+    if (typeof payload.default_runtime === "string") lines.unshift(`Runtime padrão: ${payload.default_runtime}.`);
+    return lines.length ? lines : ["Nenhum runtime informado."];
+  }
+  if (kind === "guard") {
+    const lines = [`Monitoramento adaptativo habilitado: ${tri(payload.enabled)}.`];
+    if (payload.enabled !== true) {
+      lines.push("Esse estado não informa se as verificações de proteção por solicitação estão habilitadas.");
+      return lines;
+    }
+    lines.push(payload.stale === false ? "Amostra periódica recente; não garante admissão da próxima inferência."
+      : "Amostra antiga ou desconhecida; aguarde uma nova leitura.");
+    const reasons = {
+      ram_low: "Pouca RAM disponível. Feche aplicativos ou abas sem uso.",
+      target_vram_low: "Pouca VRAM disponível. Libere memória da GPU selecionada.",
+      swap_occupancy_high: "Swap muito ocupada. Reduza o uso de memória.",
+      cpu_busy: "CPU ocupada. Aguarde a carga diminuir.",
+    };
+    if (!isRecord(payload.runtimes) || !Object.keys(payload.runtimes).length) lines.push("Sem observações por runtime.");
+    for (const [name, item] of Object.entries(isRecord(payload.runtimes) ? payload.runtimes : {})) {
+      const values = item?.last_pressure_reasons;
+      const messages = Array.isArray(values) ? values.map((reason) => reasons[reason] ?? "Outro motivo de pressão ou leitura indisponível.") : null;
+      lines.push(`${name}: ${messages === null ? "motivos desconhecidos" : messages.length
+        ? messages.join(" ") : "nenhuma pressão registrada na última observação; não confirma inferência"}.`);
+    }
+    return lines;
+  }
+  return ["Estado desconhecido."];
+}
+
+async function refreshDiagnostics(root = document) {
+  const list = root.querySelector("#diagnostics-list");
+  list.replaceChildren();
+  await Promise.allSettled(Object.entries(DIAGNOSTIC_ROUTES).map(async ([kind, path]) => {
+    const card = element("article", "runtime-card");
+    card.append(element("h3", "", DIAGNOSTIC_TITLES[kind]));
+    const body = element("div", "");
+    body.append(element("p", "muted", "Consultando…"));
+    card.append(body);
+    list.append(card);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(path, { method: "GET", cache: "no-store", signal: controller.signal });
+      if (!response.ok && !(kind === "storage" && response.status === 503)) throw new Error("Consulta indisponível");
+      const lines = diagnosticLines(kind, await response.json());
+      body.replaceChildren(...lines.map((line) => element("p", "muted", line)));
+    } catch (_error) {
+      body.replaceChildren(element("p", "empty-state", "Consulta indisponível. Confira a API local e atualize o status."));
+    } finally {
+      window.clearTimeout(timeout);
+      body.append(element("p", "checked-at", `Consulta: ${new Date().toLocaleString("pt-BR")}`));
+    }
+  }));
+}
+
 async function refresh() {
   const root = document.getElementById("app");
   const button = document.getElementById("refresh");
   button.disabled = true;
   root.querySelector("#api-status").textContent = "Consultando…";
+  const diagnosticsRequest = refreshDiagnostics(root);
   const hardwareRequest = fetchHardware();
   const executionRequest = fetchExecutionStatus();
   try {
@@ -868,6 +954,7 @@ async function refresh() {
   renderExecutionStatus(await executionRequest, root);
   try {
     renderHardware(await hardwareRequest, root);
+    await diagnosticsRequest;
   } finally {
     button.disabled = false;
   }
