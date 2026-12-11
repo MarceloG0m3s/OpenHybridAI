@@ -112,7 +112,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #35 | Scheduler and runtime manager | Merged |
 | #36 | Curated free local model catalog and confirmed downloads | In progress |
 | #37 | Memory messages and platform requirements | Merged |
-| #38 | Read-only settings and diagnostics | Implemented; browser acceptance pending |
+| #38 | Read-only settings and diagnostics | Merged; owner browser acceptance confirmed |
+| #39 | Reproducible Linux installation and alpha acceptance | In progress |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -499,7 +500,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #35 | Gerenciador de escalonamento e runtimes | Merged |
 | #36 | Catálogo gratuito de modelos locais e downloads confirmados | Em andamento |
 | #37 | Mensagens de memória e requisitos de plataforma | Merged |
-| #38 | Configurações e diagnósticos somente leitura | Implementado; aceitação no navegador pendente |
+| #38 | Configurações e diagnósticos somente leitura | Merged; aceitação visual confirmada pelo responsável |
+| #39 | Instalação Linux reproduzível e aceitação da alfa | Em andamento |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 
@@ -810,3 +812,9 @@ Algumas atividades de documentação, pesquisa e provas de conceito isoladas pod
 - O roadmap deverá ser atualizado quando uma decisão arquitetural aprovada alterar materialmente a sequência de desenvolvimento.
 - O trabalho deverá seguir o fluxo de branches, commits e pull requests do repositório.
 - O responsável pelo projeto mantém o controle dos merges dos pull requests e da aprovação das versões.
+
+## Alpha platform decision / Decisão de plataforma da alfa — 2026-12-11
+
+The owner selected Linux/Bazzite for the first alpha and Windows for the following version. See [alpha acceptance](docs/ALPHA_ACCEPTANCE.md). The requested permission-based catalog must cover GPU and CPU/RAM in one list with clearly labeled performance estimates; that expanded analysis is pending implementation and validation.
+
+O responsável definiu Linux/Bazzite para a primeira alfa e Windows para a versão seguinte. Consulte a [aceitação da alfa](docs/ALPHA_ACCEPTANCE.md). A análise autorizada do catálogo deverá reunir GPU e CPU/RAM na mesma lista, com estimativas de desempenho explícitas; essa ampliação está pendente de implementação e validação.

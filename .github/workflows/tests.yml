@@ -26,3 +26,23 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
+
+  installed-package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps --wheel-dir dist
+      - name: Install into a disposable environment
+        run: |
+          python -m venv .venv-package
+          .venv-package/bin/python -m pip install --no-deps dist/*.whl
+      - name: Check installed CLI, assets, restart and uninstall
+        run: .venv-package/bin/python -I scripts/check_installed.py

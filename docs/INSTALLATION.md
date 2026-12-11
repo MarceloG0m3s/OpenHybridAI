@@ -1,0 +1,102 @@
+# Linux installation preview / Prévia de instalação Linux
+
+## English
+
+This guide prepares the Linux/Bazzite alpha candidate from source; it does not announce a released alpha or a graphical installer. Windows is scheduled for the following version. Reference hardware support is limited to combinations actually validated; installing the package does not install Ollama, models or GPU drivers.
+
+### Prerequisites and build
+
+Use Python 3.11–3.13 with pip and venv available, Git, and a writable user home. On Bazzite, use a Python environment already available on your host or development container; this guide does not modify the immutable OS. If running inside a container, its loopback, hardware visibility and mounted paths may differ from the host. Install and configure a trusted local Ollama runtime separately. Internet is needed to obtain build tools; model downloads require separate confirmation.
+
+From the repository root, build in an isolated environment:
+
+```bash
+python3 -m venv .venv-build
+.venv-build/bin/python -m pip install 'setuptools>=68' wheel
+.venv-build/bin/python -m pip wheel . --no-deps --no-build-isolation --wheel-dir dist
+python3 -m venv "$HOME/.local/share/openhybridai/app-venv"
+"$HOME/.local/share/openhybridai/app-venv/bin/python" -m pip install --no-deps dist/openhybridai-0.1.0a0-py3-none-any.whl
+```
+
+The packaging version `0.1.0a0` corresponds to the CLI display `0.1.0-alpha`. The name does not establish release acceptance. Building a wheel for this preview does not publish it to a registry.
+
+### Configuration and startup
+
+Default config: `~/.config/openhybridai/config.json`; state: `~/.local/state/openhybridai`; assets: `~/.local/share/openhybridai/assets`. XDG variables and `OPENHYBRIDAI_*` overrides take precedence. Preserve your existing configuration. For a new installation, create a config file only after choosing the local endpoint and explicit model allowlist; examples are in [MVP scope](MVP_SCOPE.md). Empty allowlists prevent inference until models are explicitly authorized. The catalog currently recognizes configured `amd` and `nvidia` runtime names; CPU/RAM eligibility analysis remains pending.
+
+If you already use a trusted storage environment file, load it before every startup. For the existing Bazzite reference configuration only:
+
+```bash
+. "$HOME/.config/openhybridai/storage.env"
+```
+
+Do not copy somebody else's volume UUIDs, PCI mappings or filesystem paths. The default home installation needs no external disk. Custom volumes require the storage checks described in the MVP scope.
+
+```bash
+"$HOME/.local/share/openhybridai/app-venv/bin/openhybridai" storage status
+"$HOME/.local/share/openhybridai/app-venv/bin/openhybridai" serve --port 8765
+```
+
+Keep that terminal open and visit `http://127.0.0.1:8765/#diagnostics` in a normal browser. Use another free port if needed. Stop with Ctrl+C. No `PYTHONPATH=src` is required.
+
+Starting OpenHybridAI does not start Ollama. On the reference workstation, if these existing services were previously configured:
+
+```bash
+systemctl --user start openhybridai-ollama-amd.service openhybridai-ollama-nvidia.service
+```
+
+On another machine, use that installation's documented Ollama startup method. Do not create services with these names merely by copying the command. Refresh status after services finish starting. An accessible model inventory is not proof of successful GPU inference. Test one authorized local model before moving to larger workloads. Low RAM/VRAM or high swap can block inference; free resources rather than disabling protection. NVIDIA key setup remains optional and uses the existing Integration API screen; no key is needed for installation tests.
+
+### Upgrade and remove
+
+Stop the API before upgrading. Retain a copy of configuration and the stopped SQLite state database in a private backup location; treat the NVIDIA key file as a secret. Build the intended revision, then install its wheel into the same environment with `pip install --upgrade --force-reinstall --no-deps /path/to/the-built-wheel.whl`. A force reinstall is needed while development revisions share the same package version. Confirm storage environment and restart. This is a manual workflow, not an automatic migration or backup service.
+
+To remove only the application package:
+
+```bash
+"$HOME/.local/share/openhybridai/app-venv/bin/python" -m pip uninstall openhybridai
+```
+
+Config, state, keys, model assets and external Ollama installations are retained. This command does not stop running processes; stop the API first. Do not remove data directories to uninstall the package.
+
+### Reproduce the package check
+
+Use a **disposable** venv because the final step uninstalls the package from that venv:
+
+```bash
+python3 -m venv .venv-package
+.venv-package/bin/python -m pip install --no-deps dist/openhybridai-0.1.0a0-py3-none-any.whl
+.venv-package/bin/python -I scripts/check_installed.py
+```
+
+The check rejects source-tree imports, runs the installed CLI from a temporary directory, starts the loopback API twice with temporary configuration, checks packaged GUI/probe assets, and verifies that uninstall preserves temporary config/state/assets. It creates a temporary directory inside the user's home for the default storage policy, then removes that directory. It makes no model/cloud requests and does not use existing credentials. Success is not a hardware or full user-installation acceptance test.
+
+## Português
+
+Este guia prepara a candidata alfa Linux/Bazzite a partir do código; não anuncia uma alfa publicada nem um instalador gráfico. Windows fica para a versão seguinte. O suporte a hardware se limita às combinações validadas. Instalar o pacote não instala Ollama, modelos ou drivers.
+
+### Pré-requisitos e instalação
+
+Tenha Python 3.11–3.13 com pip/venv, Git e diretório pessoal gravável. Na Bazzite, use um ambiente Python já disponível no host ou contêiner de desenvolvimento, sem modificar o sistema imutável. Dentro de contêiner, loopback, visibilidade das GPUs e caminhos podem diferir do host. Configure um Ollama local confiável separadamente.
+
+Execute os comandos de **Prerequisites and build** na raiz do repositório. Eles criam ambiente de construção isolado, geram o wheel e o instalam em `~/.local/share/openhybridai/app-venv`. A obtenção das ferramentas de construção usa internet. `0.1.0a0` é a versão do pacote; a CLI mostra `0.1.0-alpha`. Esse nome não significa que a release foi aprovada ou publicada.
+
+### Configuração e uso
+
+Os padrões são `~/.config/openhybridai/config.json`, `~/.local/state/openhybridai` e `~/.local/share/openhybridai/assets`. Variáveis XDG e `OPENHYBRIDAI_*` podem alterá-los. Preserve configurações existentes. Em instalação nova, crie a configuração após escolher endpoint local e modelos explicitamente autorizados, seguindo [escopo do MVP](MVP_SCOPE.md). Uma lista autorizada vazia bloqueia inferência. O catálogo atual reconhece runtimes configurados com nomes `amd`/`nvidia`; a análise de elegibilidade CPU/RAM está pendente.
+
+Se já usa `~/.config/openhybridai/storage.env`, carregue esse arquivo confiável antes de iniciar, conforme o exemplo acima. Não copie UUIDs, endereços PCI ou caminhos de outra máquina. A instalação padrão no diretório pessoal não exige disco externo; volumes personalizados seguem as verificações do Storage Guard.
+
+Execute os comandos `storage status` e `serve` acima. Mantenha o terminal aberto, acesse `http://127.0.0.1:8765/#diagnostics` no navegador e use Ctrl+C para encerrar. Escolha outra porta livre se necessário. O pacote instalado dispensa `PYTHONPATH=src`.
+
+Iniciar a API não inicia Ollama. Na estação de referência, o comando `systemctl --user start` acima inicia os dois serviços já configurados; em outra máquina, siga o método de inicialização daquela instalação Ollama. Não pressuponha que esses serviços existam. Após a inicialização, atualize o status. Inventário disponível não comprova inferência na GPU. Teste um modelo autorizado antes de cargas maiores. Falta de RAM/VRAM ou swap ocupada pode bloquear execução: libere recursos. A chave NVIDIA é opcional, cadastrada na tela Integração API, e não é usada na validação de instalação.
+
+### Atualização e remoção
+
+Pare a API, preserve cópia privada das configurações e do SQLite parado e proteja o arquivo da chave NVIDIA. Construa a revisão desejada e execute `pip install --upgrade --force-reinstall --no-deps /caminho/do/pacote.whl` com o Python do ambiente instalado. Durante o desenvolvimento, revisões compartilham a versão, exigindo reinstalação forçada. Recarregue o ambiente de armazenamento e reinicie. O procedimento é manual; não há migração nem backup automático.
+
+Para remover apenas a aplicação, use o comando `pip uninstall openhybridai` acima, após parar a API. Configurações, estado, chaves, modelos e instalações externas do Ollama permanecem. Não apague os diretórios de dados para desinstalar.
+
+### Verificação reproduzível
+
+Os comandos de **Reproduce the package check** devem usar ambiente **descartável**: o teste desinstala o pacote desse ambiente ao terminar. Ele recusa importações do checkout, confere CLI e arquivos do pacote, sobe a API duas vezes com configuração temporária e verifica preservação de configuração/estado/assets após remoção. Os dados de teste ficam temporariamente sob o diretório pessoal e são limpos ao final. Nenhuma inferência, download de modelo, chamada de nuvem ou chave existente é usada. Passar nesse teste não valida hardware nem todos os passos manuais de instalação.
