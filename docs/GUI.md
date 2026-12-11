@@ -43,3 +43,17 @@ A GUI é servida pela API restrita a loopback e usa solicitações da mesma orig
 A tela Hardware separa a identidade dos dispositivos detectados da telemetria atual. Uso de CPU/GPU, memória, temperaturas e potência só aparecem quando a API retorna leituras válidas. Leituras ausentes permanecem **Desconhecidas**; telemetria parcial ou indisponível da GPU é identificada como tal. Detectar uma GPU não comprova inferência funcional ou validada. Caminhos de executáveis locais e erros brutos do backend não são exibidos.
 
 A conversa oferece seleção explícita de runtime local e seleção automática por uma lista de prioridade local salva neste navegador. A lista de prioridade nunca inclui inferência hospedada. Consulte [configuração da conversa Nemotron](NEMOTRON_CHAT.md) para entender o comportamento dos modelos, o armazenamento da chave e os limites de validação. A interface ainda usa HTML, CSS e JavaScript; a migração planejada para React é uma tarefa futura separada.
+
+## Settings and diagnostics / Configurações e diagnósticos
+
+### English
+
+Open `#diagnostics` for a read-only view of API health, configured storage readiness/writability, default runtime and runtime availability, and adaptive Desktop Guard monitoring. Each section refreshes independently with a 10-second request timeout and its own consultation time. Refresh clears previous readings; failures are shown as unavailable. Storage readiness errors returned with HTTP 503 are still displayed. Paths, raw server errors, keys and event contents are not rendered. The NVIDIA configuration link opens the existing integration page.
+
+Adaptive monitoring being disabled does not mean per-request protection is disabled. Old or missing samples are labeled explicitly. Pressure reasons describe the last observation, not a guarantee about the next inference. Queries start no models, downloads or external API calls. Windows and installable skills remain planned requirements.
+
+### Português
+
+Abra `#diagnostics` para consultar saúde da API, disponibilidade/permissão de gravação do armazenamento, runtime padrão e disponibilidade dos runtimes, e monitoramento adaptativo do Desktop Guard. Cada seção atualiza independentemente, com limite de 10 segundos por consulta e horário próprio. Atualizar limpa as leituras anteriores; falhas aparecem como indisponíveis. Erros de armazenamento retornados com HTTP 503 também são apresentados. Caminhos, erros brutos, chaves e conteúdo de eventos não são exibidos. O link de configuração NVIDIA abre a integração existente.
+
+Monitoramento adaptativo desabilitado não significa proteção por solicitação desabilitada. Amostras antigas ou ausentes são identificadas. Os motivos de pressão descrevem a última observação, sem garantir a próxima inferência. Consultas não iniciam modelos, downloads ou chamadas externas. Windows e instalação de skills continuam requisitos planejados.

@@ -21,6 +21,7 @@
     <a href="#chat">Conversa</a>
     <a href="#execution">Execução</a>
     <a href="#hardware">Hardware</a>
+    <a href="#diagnostics">Configurações e diagnósticos</a>
     <a href="#integrations">Integração API</a>
   </nav>
   <main id="app" aria-live="polite">
@@ -100,6 +101,13 @@
         <p id="chat-error" class="chat-error" role="alert" hidden></p>
         <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
       </article>
+    </section>
+    <section id="diagnostics" aria-labelledby="diagnostics-title" hidden>
+      <p class="eyebrow">CONFIGURAÇÕES ATUAIS</p>
+      <h2 id="diagnostics-title">Configurações e diagnósticos</h2>
+      <p class="muted">Consulta da instalação e dos serviços locais. Disponibilidade não confirma inferência validada.</p>
+      <p><a href="#integrations">Configurar integração NVIDIA</a></p>
+      <div id="diagnostics-list" class="execution-grid" aria-live="polite"></div>
     </section>
     <section id="integrations" aria-labelledby="integrations-title" hidden>
       <p class="eyebrow">CONEXÕES</p>
