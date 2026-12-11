@@ -12,6 +12,9 @@ const PRIORITY_STORAGE_KEY = "openhybridai.chat.local-priority.v1";
 const MAX_MODEL_DOWNLOAD_POLLS = 900;
 const MODEL_DOWNLOAD_POLL_MS = 1000;
 let LOCAL_CHAT_ROUTES = [];
+let modelAnalysisController = null;
+let modelCatalogRevision = 0;
+let lastModelCatalog = null;
 
 function routeValue(runtime, model) {
   if (runtime === "amd" && model === BOLT_MODEL) return "bolt-amd";
@@ -166,6 +169,18 @@ async function getJson(path) {
   return response.json();
 }
 
+function normalizeModelAnalysis(value) {
+  if (!isRecord(value)) return null;
+  const mode = (item) => {
+    item = isRecord(item) ? item : {};
+    const state = (value) => ["estimated_fit", "insufficient_memory"].includes(value) ? value : "unknown";
+    return { name: nullableString(item.name), capacity: state(item.capacity), current: state(item.current),
+      ram: nullableNumber(item.required_ram_bytes), vram: nullableNumber(item.required_vram_bytes) };
+  };
+  return { cpu: mode(value.cpu), gpu: mode(value.gpu),
+    ramTotal: nullableNumber(value.ram_total_bytes), ramAvailable: nullableNumber(value.ram_available_bytes) };
+}
+
 function normalizeModelCatalog(payload) {
   if (!isRecord(payload) || !Array.isArray(payload.models)) return null;
   const models = payload.models.filter(isRecord).map((model) => ({
@@ -178,13 +193,12 @@ function normalizeModelCatalog(payload) {
       state: ["available", "unavailable"].includes(runtime.state) ? runtime.state : "unknown",
       installed: runtime.installed === true,
       authorized: runtime.authorized === true,
-      gpuName: nullableString(runtime.gpu_name),
-      vramTotalBytes: nullableNumber(runtime.vram_total_bytes),
-      compatibility: ["recommended", "insufficient_vram", "unknown"].includes(runtime.compatibility)
-        ? runtime.compatibility : "unknown",
+      analysis: normalizeModelAnalysis(runtime.analysis),
     })).filter((runtime) => runtime.runtime) : [],
   })).filter((model) => model.alias && model.name);
-  return { models, compatibilityNote: nullableString(payload.compatibility_note) };
+  return { models, compatibilityNote: nullableString(payload.compatibility_note),
+    analyzedAt: payload.analysis_performed === true && typeof payload.analyzed_at === "string"
+      && Number.isFinite(Date.parse(payload.analyzed_at)) ? payload.analyzed_at : null };
 }
 
 function modelSizeLabel(bytes) {
@@ -192,16 +206,32 @@ function modelSizeLabel(bytes) {
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(bytes / 1_000_000_000)} GB para baixar`;
 }
 
-function compatibilityLabel(runtime) {
-  if (runtime.state !== "available") return "Runtime indisponível";
-  if (runtime.compatibility === "recommended") return "VRAM atende à estimativa; execução não testada";
-  if (runtime.compatibility === "insufficient_vram") return "VRAM abaixo da estimativa; pode exigir CPU/RAM ou falhar";
-  return "Compatibilidade de VRAM desconhecida";
+function appendModelAnalysis(runtime, container) {
+  if (!runtime.analysis) {
+    container.append(element("p", "muted", "Análise do setup não realizada."));
+    return;
+  }
+  container.append(element("p", "muted", `RAM total: ${formatBytes(runtime.analysis.ramTotal)}; disponível na consulta: ${formatBytes(runtime.analysis.ramAvailable)}.`));
+  const status = { estimated_fit: "memória estimada suficiente", insufficient_memory: "memória insuficiente para a estimativa", unknown: "desconhecido" };
+  for (const [key, label, performance] of [
+    ["gpu", "GPU", "Potencial de menor latência, se o backend suportar a GPU e o modelo couber."],
+    ["cpu", "CPU/RAM", "Tende a responder mais lentamente; depende do processador e da largura de banda da RAM."],
+  ]) {
+    const mode = runtime.analysis[key];
+    const box = element("div", "model-estimate");
+    box.append(element("strong", "", mode.name ? `${label} · ${mode.name}` : label));
+    box.append(element("p", "muted", `Capacidade: ${status[mode.capacity]}. Agora: ${status[mode.current]}.`));
+    box.append(element("p", "muted", `RAM necessária estimada (com reserva): ${formatBytes(mode.ram)}${key === "gpu" ? `; VRAM: ${formatBytes(mode.vram)}` : ""}.`));
+    box.append(element("p", "muted", `Desempenho estimado: ${performance} Sem medição de tokens/s.`));
+    container.append(box);
+  }
+  container.append(element("p", "muted", "Inferência não validada por esta análise. CPU/GPU são estimativas; o runtime decide a execução. A análise não altera o modo de execução."));
 }
 
 function renderModelCatalog(data, root = document) {
   const list = root.querySelector("#model-catalog-list");
   if (!list) return;
+  lastModelCatalog = data;
   list.replaceChildren();
   if (!data || data.models.length === 0) {
     list.append(element("p", "empty-state", "Não foi possível carregar modelos gratuitos agora."));
@@ -219,11 +249,10 @@ function renderModelCatalog(data, root = document) {
       const row = element("div", "model-runtime-option");
       const description = element("div", "");
       description.append(element("strong", "", runtime.runtime.toUpperCase()));
-      const gpu = runtime.gpuName ? ` · ${runtime.gpuName}` : "";
-      description.append(element("p", "muted", `${compatibilityLabel(runtime)}${gpu}`));
-      if (runtime.vramTotalBytes !== null) {
-        description.append(element("p", "muted", `VRAM detectada: ${formatBytes(runtime.vramTotalBytes)}`));
-      }
+      description.append(element("p", "muted", runtime.state === "available"
+        ? "Runtime acessível; backend e execução exigem validação."
+        : "Runtime indisponível ou desconhecido. Inicie o serviço local para baixar ou executar modelos."));
+      appendModelAnalysis(runtime, description);
       row.append(description);
       if (runtime.installed && runtime.authorized) {
         row.append(element("span", "model-installed", "Instalado e autorizado"));
@@ -242,6 +271,12 @@ function renderModelCatalog(data, root = document) {
   }
   const note = root.querySelector("#model-download-status");
   if (note && data.compatibilityNote) note.textContent = data.compatibilityNote;
+  const analysisStatus = root.querySelector("#model-analysis-status");
+  if (analysisStatus) analysisStatus.textContent = data.analyzedAt
+    ? `Análise pontual de ${new Date(data.analyzedAt).toLocaleString("pt-BR")}. A memória livre pode mudar; analise novamente antes de decidir. Referência: contexto de 4096 tokens; valores não calibrados por benchmark.`
+    : "Análise não realizada. Autorize a leitura local para estimar GPU e CPU/RAM.";
+  const clear = root.querySelector("#model-analysis-clear");
+  if (clear) clear.hidden = !data.analyzedAt;
 }
 
 function delay(milliseconds) {
@@ -273,8 +308,7 @@ async function startModelDownload(runtime, alias, button, installed = false) {
         finished = true;
         if (current.state === "completed") {
           status.textContent = "Download concluído. Atualizando o catálogo…";
-          const catalog = normalizeModelCatalog(await getJson("/v1/models/catalog"));
-          renderModelCatalog(catalog);
+          await refreshModelCatalog();
         } else {
           status.textContent = "Não foi possível concluir o download ou autorizar o modelo.";
         }
@@ -920,19 +954,72 @@ async function refreshDiagnostics(root = document) {
   }));
 }
 
+function clearModelAnalysis() {
+  modelCatalogRevision += 1;
+  modelAnalysisController?.abort();
+  modelAnalysisController = null;
+  document.getElementById("model-analyze").disabled = false;
+  if (lastModelCatalog) renderModelCatalog({ ...lastModelCatalog, analyzedAt: null,
+    compatibilityNote: "Autorize uma nova análise para consultar estimativas.",
+    models: lastModelCatalog.models.map((model) => ({ ...model,
+      runtimes: model.runtimes.map((runtime) => ({ ...runtime, analysis: null })) })) });
+  document.getElementById("model-analysis-clear").hidden = true;
+  document.getElementById("model-analysis-status").textContent = "Análise não realizada. Autorize uma nova consulta local.";
+}
+
+async function refreshModelCatalog() {
+  clearModelAnalysis();
+  const revision = modelCatalogRevision;
+  try {
+    const data = normalizeModelCatalog(await getJson("/v1/models/catalog"));
+    if (revision === modelCatalogRevision) renderModelCatalog(data);
+  } catch (_error) {
+    if (revision === modelCatalogRevision) renderModelCatalog(null);
+  }
+}
+
+async function analyzeModelCatalog() {
+  if (!window.confirm("Autorizar esta análise local de CPU, RAM, GPU/VRAM e runtimes? Nenhum dado será enviado a terceiros. Nenhum download ou inferência será iniciado.")) return;
+  clearModelAnalysis();
+  const revision = modelCatalogRevision;
+  const controller = new AbortController();
+  modelAnalysisController = controller;
+  const button = document.getElementById("model-analyze");
+  const status = document.getElementById("model-analysis-status");
+  button.disabled = true;
+  document.getElementById("model-analysis-clear").hidden = false;
+  status.textContent = "Analisando o setup local…";
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch("/v1/models/analyze", { method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmed: true }), signal: controller.signal });
+    if (!response.ok) throw new Error("Analysis unavailable");
+    const data = normalizeModelCatalog(await response.json());
+    if (!data?.analyzedAt) throw new Error("Invalid analysis");
+    if (revision === modelCatalogRevision) renderModelCatalog(data);
+  } catch (_error) {
+    if (revision === modelCatalogRevision) status.textContent = "Não foi possível analisar o setup. Autorize uma nova tentativa quando a API estiver disponível.";
+  } finally {
+    window.clearTimeout(timeout);
+    if (revision === modelCatalogRevision) {
+      modelAnalysisController = null;
+      button.disabled = false;
+    }
+  }
+}
+
+document.getElementById("model-analyze").addEventListener("click", analyzeModelCatalog);
+document.getElementById("model-analysis-clear").addEventListener("click", clearModelAnalysis);
+
 async function refresh() {
   const root = document.getElementById("app");
   const button = document.getElementById("refresh");
   button.disabled = true;
   root.querySelector("#api-status").textContent = "Consultando…";
   const diagnosticsRequest = refreshDiagnostics(root);
-  const hardwareRequest = fetchHardware();
+  const hardwareRequest = window.location.hash === "#hardware" ? fetchHardware() : Promise.resolve(null);
   const executionRequest = fetchExecutionStatus();
-  try {
-    renderModelCatalog(normalizeModelCatalog(await getJson("/v1/models/catalog")));
-  } catch (_error) {
-    renderModelCatalog(null);
-  }
+  await refreshModelCatalog();
   try {
     const [chatStatus, runtimePayload] = await Promise.all([
       getJson("/v1/chat/status"), getJson("/v1/runtimes"),
@@ -953,7 +1040,8 @@ async function refresh() {
   }
   renderExecutionStatus(await executionRequest, root);
   try {
-    renderHardware(await hardwareRequest, root);
+    const hardware = await hardwareRequest;
+    if (hardware) renderHardware(hardware, root);
     await diagnosticsRequest;
   } finally {
     button.disabled = false;
@@ -961,6 +1049,9 @@ async function refresh() {
 }
 
 document.getElementById("refresh").addEventListener("click", refresh);
-window.addEventListener("hashchange", selectView);
+window.addEventListener("hashchange", () => {
+  selectView();
+  if (window.location.hash === "#hardware") refresh();
+});
 selectView();
 refresh();
