@@ -150,3 +150,6 @@ section[hidden] { display: none; }
   .model-runtime-option { align-items: stretch; flex-direction: column; }
   .model-runtime-option button { width: 100%; }
 }
+
+.model-estimate { padding: .65rem; margin-top: .5rem; border: 1px solid #30414b; border-radius: .5rem; overflow-wrap: anywhere; }
+.model-runtime-option { flex-wrap: wrap; }

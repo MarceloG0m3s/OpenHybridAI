@@ -57,3 +57,9 @@ Adaptive monitoring being disabled does not mean per-request protection is disab
 Abra `#diagnostics` para consultar saúde da API, disponibilidade/permissão de gravação do armazenamento, runtime padrão e disponibilidade dos runtimes, e monitoramento adaptativo do Desktop Guard. Cada seção atualiza independentemente, com limite de 10 segundos por consulta e horário próprio. Atualizar limpa as leituras anteriores; falhas aparecem como indisponíveis. Erros de armazenamento retornados com HTTP 503 também são apresentados. Caminhos, erros brutos, chaves e conteúdo de eventos não são exibidos. O link de configuração NVIDIA abre a integração existente.
 
 Monitoramento adaptativo desabilitado não significa proteção por solicitação desabilitada. Amostras antigas ou ausentes são identificadas. Os motivos de pressão descrevem a última observação, sem garantir a próxima inferência. Consultas não iniciam modelos, downloads ou chamadas externas. Windows e instalação de skills continuam requisitos planejados.
+
+### Catalog analysis / Análise do catálogo
+
+In **Local models**, choose **Analyze my setup** and confirm the local snapshot. Each model shows GPU and CPU/RAM estimates together, with current memory pressure distinct from hardware capacity. Refresh discards the snapshot; analyzing again requires confirmation. Download and inference remain separate. See [catalog analysis limits](LOCAL_MODEL_CATALOG.md). No measured speed is claimed.
+
+Em **Modelos locais**, clique em **Analisar meu setup** e confirme a consulta local. Cada modelo mostra GPU e CPU/RAM juntos, separando pressão de memória atual da capacidade do hardware. Atualizar descarta a leitura; analisar novamente exige confirmação. Download e inferência continuam separados. Consulte os [limites da análise](LOCAL_MODEL_CATALOG.md). Não há velocidade medida presumida.
