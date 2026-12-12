@@ -114,7 +114,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #37 | Memory messages and platform requirements | Merged |
 | #38 | Read-only settings and diagnostics | Merged; owner browser acceptance confirmed |
 | #39 | Reproducible Linux installation and alpha acceptance | Merged |
-| #40 | Consented GPU and CPU/RAM catalog estimates | Implemented; browser acceptance pending |
+| #40 | Consented GPU and CPU/RAM catalog estimates | Implemented; owner accepted browser presentation; physical validation pending |
+| #41 (planned) | Open in Conversation with an explicit local/online choice | Required before alpha; not implemented |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -503,7 +504,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #37 | Mensagens de memória e requisitos de plataforma | Merged |
 | #38 | Configurações e diagnósticos somente leitura | Merged; aceitação visual confirmada pelo responsável |
 | #39 | Instalação Linux reproduzível e aceitação da alfa | Merged |
-| #40 | Estimativas GPU e CPU/RAM mediante consentimento | Implementado; aceitação visual pendente |
+| #40 | Estimativas GPU e CPU/RAM mediante consentimento | Implementado; apresentação aprovada no navegador; validação física pendente |
+| #41 (planejada) | Abrir em Conversa com escolha explícita entre local e online | Necessário antes da alfa; não implementado |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 
@@ -817,6 +819,12 @@ Algumas atividades de documentação, pesquisa e provas de conceito isoladas pod
 
 ## Alpha platform decision / Decisão de plataforma da alfa — 2026-12-11
 
-The owner selected Linux/Bazzite for the first alpha and Windows for the following version. See [alpha acceptance](docs/ALPHA_ACCEPTANCE.md). The requested permission-based catalog must cover GPU and CPU/RAM in one list with clearly labeled performance estimates; PR #40 implements memory estimates and per-action consent; browser and physical validation remain pending.
+The owner selected Linux/Bazzite for the first alpha and Windows for the following version. See [alpha acceptance](docs/ALPHA_ACCEPTANCE.md). The requested permission-based catalog must cover GPU and CPU/RAM in one list with clearly labeled performance estimates; PR #40 implements memory estimates and per-action consent; browser presentation was accepted; physical validation remains pending.
 
-O responsável definiu Linux/Bazzite para a primeira alfa e Windows para a versão seguinte. Consulte a [aceitação da alfa](docs/ALPHA_ACCEPTANCE.md). A análise autorizada do catálogo deverá reunir GPU e CPU/RAM na mesma lista, com estimativas de desempenho explícitas; a PR #40 implementa estimativas de memória e consentimento por ação; aceitação visual e validação física permanecem pendentes.
+O responsável definiu Linux/Bazzite para a primeira alfa e Windows para a versão seguinte. Consulte a [aceitação da alfa](docs/ALPHA_ACCEPTANCE.md). A análise autorizada do catálogo deverá reunir GPU e CPU/RAM na mesma lista, com estimativas de desempenho explícitas; a PR #40 implementa estimativas de memória e consentimento por ação; a apresentação foi aprovada no navegador; validação física permanece pendente.
+
+## Conversation-first onboarding / Entrada pela conversa — 2026-12-12
+
+Before alpha, the next planned PR should open directly in Conversation, greet the user with “Como posso ajudar?” and offer a clear choice between using a local model and an online model. No prompt may be sent before the destination is selected. Online sending retains explicit per-message confirmation; unavailable local models or an unconfigured online connection must guide users to setup, never silently switch destinations. This is planned, not implemented by PR #40.
+
+Antes da alfa, a próxima PR deverá abrir diretamente em Conversa, receber a pessoa com “Como posso ajudar?” e oferecer uma escolha clara entre modelo local e online. Nenhuma mensagem será enviada antes da escolha do destino. O envio online mantém confirmação explícita por mensagem; ausência de modelo local ou conexão online não configurada deve orientar para a configuração, sem trocar o destino silenciosamente. Este comportamento está planejado, não implementado na PR #40.

@@ -63,3 +63,9 @@ Monitoramento adaptativo desabilitado não significa proteção por solicitaçã
 In **Local models**, choose **Analyze my setup** and confirm the local snapshot. Each model shows GPU and CPU/RAM estimates together, with current memory pressure distinct from hardware capacity. Refresh discards the snapshot; analyzing again requires confirmation. Download and inference remain separate. See [catalog analysis limits](LOCAL_MODEL_CATALOG.md). No measured speed is claimed.
 
 Em **Modelos locais**, clique em **Analisar meu setup** e confirme a consulta local. Cada modelo mostra GPU e CPU/RAM juntos, separando pressão de memória atual da capacidade do hardware. Atualizar descarta a leitura; analisar novamente exige confirmação. Download e inferência continuam separados. Consulte os [limites da análise](LOCAL_MODEL_CATALOG.md). Não há velocidade medida presumida.
+
+### Simplified navigation / Navegação simplificada
+
+The main menu uses **Visão geral**, **Modelos locais**, **Conversa**, **Atividade**, **Meu computador**, and **Configurações**. NVIDIA online setup is accessible from Settings and the **Usar IA online** shortcuts in Models and Conversation. These links only open setup; they do not start inference or send messages. The compact header and grouped navigation wrap into two columns on small screens.
+
+O menu principal usa **Visão geral**, **Modelos locais**, **Conversa**, **Atividade**, **Meu computador** e **Configurações**. A conexão NVIDIA fica em Configurações e nos atalhos **Usar IA online** em Modelos e Conversa. Esses links apenas abrem a configuração; não iniciam inferência nem enviam mensagens. O cabeçalho compacto e a navegação agrupada se adaptam a duas colunas em telas pequenas.

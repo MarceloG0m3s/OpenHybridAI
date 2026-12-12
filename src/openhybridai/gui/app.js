@@ -208,7 +208,7 @@ function modelSizeLabel(bytes) {
 
 function appendModelAnalysis(runtime, container) {
   if (!runtime.analysis) {
-    container.append(element("p", "muted", "Análise do setup não realizada."));
+    container.append(element("p", "muted", "Computador ainda não analisado."));
     return;
   }
   container.append(element("p", "muted", `RAM total: ${formatBytes(runtime.analysis.ramTotal)}; disponível na consulta: ${formatBytes(runtime.analysis.ramAvailable)}.`));
@@ -274,7 +274,7 @@ function renderModelCatalog(data, root = document) {
   const analysisStatus = root.querySelector("#model-analysis-status");
   if (analysisStatus) analysisStatus.textContent = data.analyzedAt
     ? `Análise pontual de ${new Date(data.analyzedAt).toLocaleString("pt-BR")}. A memória livre pode mudar; analise novamente antes de decidir. Referência: contexto de 4096 tokens; valores não calibrados por benchmark.`
-    : "Análise não realizada. Autorize a leitura local para estimar GPU e CPU/RAM.";
+    : "Analise seu computador para ver opções com placa de vídeo ou processador e memória.";
   const clear = root.querySelector("#model-analysis-clear");
   if (clear) clear.hidden = !data.analyzedAt;
 }
@@ -545,9 +545,9 @@ function renderStatus(data, root) {
   const knownRuntimes = data.runtimes.filter((row) => row.kind !== "catalog");
   const modelCount = data.runtimes.reduce((total, row) => total + row.models.length, 0);
 
-  status.textContent = data.apiAvailable ? "API local disponível" : "Estado da API desconhecido";
-  summary.textContent = `${knownRuntimes.length} runtime(s) · ${modelCount} alias(es)`;
-  detail.textContent = "A disponibilidade indica inventário acessível, não uma inferência validada.";
+  status.textContent = data.apiAvailable ? "Serviço local conectado" : "Não foi possível confirmar o serviço local";
+  summary.textContent = `${knownRuntimes.length} serviço(s) de IA · ${modelCount} modelo(s) listado(s)`;
+  detail.textContent = "Confira abaixo quais modelos estão disponíveis. Abra Conversa para testar uma resposta da IA.";
   checkedAt.dateTime = data.checkedAt.toISOString();
   checkedAt.textContent = data.checkedAt.toLocaleString("pt-BR");
   renderRuntimeRows(data.runtimes, list);
@@ -880,7 +880,7 @@ const DIAGNOSTIC_TITLES = {
 function diagnosticLines(kind, payload) {
   if (!isRecord(payload)) return ["Estado desconhecido. Atualize o status para consultar novamente."];
   const tri = (value) => value === true ? "Sim" : value === false ? "Não" : "Desconhecido";
-  if (kind === "health") return [payload.status === "ok" ? "API respondendo." : "Estado da API desconhecido."];
+  if (kind === "health") return [payload.status === "ok" ? "API respondendo." : "Não foi possível confirmar o serviço local."];
   if (kind === "storage") {
     const lines = [payload.ready === true ? "Armazenamento pronto."
       : payload.ready === false ? "Armazenamento indisponível. Confira o volume configurado e as permissões de acesso."
@@ -979,7 +979,7 @@ async function refreshModelCatalog() {
 }
 
 async function analyzeModelCatalog() {
-  if (!window.confirm("Autorizar esta análise local de CPU, RAM, GPU/VRAM e runtimes? Nenhum dado será enviado a terceiros. Nenhum download ou inferência será iniciado.")) return;
+  if (!window.confirm("Permitir a consulta do processador (CPU), da memória (RAM), das placas de vídeo (GPU e VRAM) e dos serviços de IA deste computador? Os dados não serão enviados a terceiros. Nenhum modelo será baixado ou executado. As recomendações são estimativas, não testes de funcionamento.")) return;
   clearModelAnalysis();
   const revision = modelCatalogRevision;
   const controller = new AbortController();
@@ -988,7 +988,7 @@ async function analyzeModelCatalog() {
   const status = document.getElementById("model-analysis-status");
   button.disabled = true;
   document.getElementById("model-analysis-clear").hidden = false;
-  status.textContent = "Analisando o setup local…";
+  status.textContent = "Analisando seu computador…";
   const timeout = window.setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch("/v1/models/analyze", { method: "POST", cache: "no-store",
@@ -998,7 +998,7 @@ async function analyzeModelCatalog() {
     if (!data?.analyzedAt) throw new Error("Invalid analysis");
     if (revision === modelCatalogRevision) renderModelCatalog(data);
   } catch (_error) {
-    if (revision === modelCatalogRevision) status.textContent = "Não foi possível analisar o setup. Autorize uma nova tentativa quando a API estiver disponível.";
+    if (revision === modelCatalogRevision) status.textContent = "Não foi possível analisar seu computador. Confira se o serviço local está conectado e tente novamente.";
   } finally {
     window.clearTimeout(timeout);
     if (revision === modelCatalogRevision) {
