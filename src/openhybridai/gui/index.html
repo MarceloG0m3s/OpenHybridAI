@@ -16,15 +16,15 @@
     <button id="refresh" type="button">Atualizar status</button>
   </header>
   <nav class="navigation" aria-label="Navegação principal">
-    <a href="#overview" aria-current="page">Visão geral</a>
+    <a href="#overview">Visão geral</a>
     <a href="#models">Modelos locais</a>
-    <a href="#chat">Conversa</a>
+    <a href="#chat" aria-current="page">Conversa</a>
     <a href="#execution">Atividade</a>
     <a href="#hardware">Meu computador</a>
     <a href="#diagnostics">Configurações</a>
   </nav>
   <main id="app" aria-live="polite">
-    <section id="overview" aria-labelledby="overview-title">
+    <section id="overview" aria-labelledby="overview-title" hidden>
       <p class="eyebrow">STATUS</p>
       <h2 id="overview-title">Visão geral</h2>
       <p class="muted">Comece em <a href="#chat">Conversa</a> para falar com uma IA. Em <a href="#models">Modelos locais</a>, você encontra opções para usar neste computador. Para conectar uma IA pela internet, abra <a href="#diagnostics">Configurações</a>.</p>
@@ -81,13 +81,22 @@
         </section>
       </div>
     </section>
-    <section id="chat" aria-labelledby="chat-title" hidden>
+    <section id="chat" aria-labelledby="chat-title">
       <p class="eyebrow">FALE COM A IA</p>
-      <h2 id="chat-title">Conversa</h2>
-      <div class="online-shortcut"><p class="muted">Para conversar pela internet, conecte a NVIDIA e depois escolha o modelo online abaixo.</p><a class="action-link" href="#integrations">Usar IA online</a></div>
+      <h2 id="chat-title">Como posso ajudar?</h2>
+      <p class="muted">Escreva sua mensagem e escolha onde quer usar a IA.</p>
+      <fieldset class="chat-mode-picker">
+        <legend>Onde a IA vai responder?</legend>
+        <div class="chat-mode-options">
+          <button id="chat-mode-local" type="button" aria-pressed="false" aria-describedby="chat-mode-help"><strong>Neste computador</strong><span>Usa um modelo local. Sua mensagem fica aqui.</span></button>
+          <button id="chat-mode-online" type="button" aria-pressed="false" aria-describedby="chat-mode-help"><strong>Online</strong><span>Usa a NVIDIA pela internet, com sua confirmação.</span></button>
+        </div>
+        <p id="chat-mode-help" class="muted" role="status">Escolha onde a IA vai responder. Nada será enviado automaticamente.</p>
+        <a id="chat-setup" class="action-link" href="#models" hidden>Ver modelos locais</a>
+      </fieldset>
       <article class="panel chat-panel">
         <label for="chat-model">Modelo</label>
-        <select id="chat-model">
+        <select id="chat-model" disabled>
           <option value="" disabled selected>Consultando modelos instalados…</option>
         </select>
         <p id="chat-destination" class="muted" aria-live="polite">Consultando as opções…</p>

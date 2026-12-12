@@ -114,8 +114,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #37 | Memory messages and platform requirements | Merged |
 | #38 | Read-only settings and diagnostics | Merged; owner browser acceptance confirmed |
 | #39 | Reproducible Linux installation and alpha acceptance | Merged |
-| #40 | Consented GPU and CPU/RAM catalog estimates | Implemented; owner accepted browser presentation; physical validation pending |
-| #41 (planned) | Open in Conversation with an explicit local/online choice | Required before alpha; not implemented |
+| #40 | Consented GPU and CPU/RAM catalog estimates | Merged; owner accepted browser presentation; physical validation pending |
+| #41 | Open in Conversation with an explicit local/online choice | Implemented; browser acceptance pending |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -504,8 +504,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #37 | Mensagens de memória e requisitos de plataforma | Merged |
 | #38 | Configurações e diagnósticos somente leitura | Merged; aceitação visual confirmada pelo responsável |
 | #39 | Instalação Linux reproduzível e aceitação da alfa | Merged |
-| #40 | Estimativas GPU e CPU/RAM mediante consentimento | Implementado; apresentação aprovada no navegador; validação física pendente |
-| #41 (planejada) | Abrir em Conversa com escolha explícita entre local e online | Necessário antes da alfa; não implementado |
+| #40 | Estimativas GPU e CPU/RAM mediante consentimento | Merged; apresentação aprovada no navegador; validação física pendente |
+| #41 | Abrir em Conversa com escolha explícita entre local e online | Implementado; aceitação visual pendente |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 
@@ -825,6 +825,6 @@ O responsável definiu Linux/Bazzite para a primeira alfa e Windows para a vers�
 
 ## Conversation-first onboarding / Entrada pela conversa — 2026-12-12
 
-Before alpha, the next planned PR should open directly in Conversation, greet the user with “Como posso ajudar?” and offer a clear choice between using a local model and an online model. No prompt may be sent before the destination is selected. Online sending retains explicit per-message confirmation; unavailable local models or an unconfigured online connection must guide users to setup, never silently switch destinations. This is planned, not implemented by PR #40.
+Before alpha, the next planned PR should open directly in Conversation, greet the user with “Como posso ajudar?” and offer a clear choice between using a local model and an online model. No prompt may be sent before the destination is selected. Online sending retains explicit per-message confirmation; unavailable local models or an unconfigured online connection must guide users to setup, never silently switch destinations. Implemented in PR #41; browser acceptance remains pending.
 
-Antes da alfa, a próxima PR deverá abrir diretamente em Conversa, receber a pessoa com “Como posso ajudar?” e oferecer uma escolha clara entre modelo local e online. Nenhuma mensagem será enviada antes da escolha do destino. O envio online mantém confirmação explícita por mensagem; ausência de modelo local ou conexão online não configurada deve orientar para a configuração, sem trocar o destino silenciosamente. Este comportamento está planejado, não implementado na PR #40.
+Antes da alfa, a próxima PR deverá abrir diretamente em Conversa, receber a pessoa com “Como posso ajudar?” e oferecer uma escolha clara entre modelo local e online. Nenhuma mensagem será enviada antes da escolha do destino. O envio online mantém confirmação explícita por mensagem; ausência de modelo local ou conexão online não configurada deve orientar para a configuração, sem trocar o destino silenciosamente. Implementado na PR #41; aceitação visual permanece pendente.
