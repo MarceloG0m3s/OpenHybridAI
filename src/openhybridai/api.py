@@ -300,7 +300,7 @@ def make_server(port=8765):
         def _post(self):
             route = urlsplit(self.path).path
             if route not in {"/v1/inference", "/v1/nvidia/chat", "/v1/settings/nvidia",
-                             "/v1/models/download"}:
+                             "/v1/models/download", "/v1/models/analyze"}:
                 self._send_json(404, {"error": "Endpoint not found."})
                 return
             if (self.headers.get_content_type() != "application/json"
@@ -323,6 +323,20 @@ def make_server(port=8765):
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": "Request body must be a JSON object."})
                 return
+            if route == "/v1/models/analyze":
+                if set(payload) != {"confirmed"}:
+                    self._send_json(400, {"error": "Expected only analysis confirmation."})
+                    return
+                if payload.get("confirmed") is not True:
+                    self._send_json(403, {"error": "Confirm local setup analysis first."})
+                    return
+                try:
+                    result = catalog_models(config, analyze=True)
+                except (OSError, ValueError, RuntimeError):
+                    self._send_json(503, {"error": "Setup analysis unavailable."})
+                    return
+                self._send_json(200, result)
+                return
             if route == "/v1/models/download":
                 if set(payload) != {"runtime", "model", "confirmed"}:
                     self._send_json(400, {"error": "Unsupported model download fields."})
@@ -333,8 +347,7 @@ def make_server(port=8765):
                     self._send_json(403, {"error": "Confirm the selected local model download first."})
                     return
                 definition = model_entry(alias)
-                if (definition is None or runtime_name not in definition["runtimes"]
-                        or runtime_name not in config["runtimes"]):
+                if definition is None or runtime_name not in config["runtimes"]:
                     self._send_json(400, {"error": "Model or runtime is not in the curated catalog."})
                     return
                 if probe_runtimes(config).get(runtime_name, {}).get("state") != "available":

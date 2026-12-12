@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -13,6 +14,8 @@ from urllib.parse import urlsplit
 from .config import probe_runtimes
 from .discovery import discover_system
 from .resources import collect_resources
+from .model_analysis import analyze_model
+from datetime import datetime, timezone
 
 _GIB = 1024 ** 3
 _MAX_STREAM_LINE_BYTES = 16 * 1024
@@ -23,85 +26,51 @@ _MODELS = (
         "alias": "qwen3:1.7b-q4_K_M", "name": "Qwen3 1.7B Q4_K_M",
         "size_bytes": 1_400_000_000, "minimum_vram_bytes": int(3 * _GIB),
         "source_url": "https://ollama.com/library/qwen3",
-        "runtimes": ("amd", "nvidia"),
     },
     {
         "alias": "qwen3:4b-instruct-2507-q4_K_M", "name": "Qwen3 4B Instruct Q4_K_M",
         "size_bytes": 2_500_000_000, "minimum_vram_bytes": int(5 * _GIB),
         "source_url": "https://ollama.com/library/qwen3",
-        "runtimes": ("amd", "nvidia"),
     },
     {
         "alias": "qwen3:8b-q4_K_M", "name": "Qwen3 8B Q4_K_M",
         "size_bytes": 5_200_000_000, "minimum_vram_bytes": int(8 * _GIB),
         "source_url": "https://ollama.com/library/qwen3",
-        "runtimes": ("amd", "nvidia"),
     },
     {
         "alias": "qwen3:14b-q4_K_M", "name": "Qwen3 14B Q4_K_M",
         "size_bytes": 9_300_000_000, "minimum_vram_bytes": int(12 * _GIB),
         "source_url": "https://ollama.com/library/qwen3",
-        "runtimes": ("amd", "nvidia"),
     },
     {
         "alias": "nemotron-3.5-bolt:e4b-q4_K_M", "name": "Nemotron 3.5 Bolt E4B Q4_K_M",
         "size_bytes": 7_900_000_000, "minimum_vram_bytes": int(10 * _GIB),
         "source_url": "https://ollama.com/library/nemotron-3.5-bolt",
-        "runtimes": ("amd", "nvidia"),
     },
 )
 _BY_ALIAS = {model["alias"]: model for model in _MODELS}
 
 
-def catalog(config):
-    """Combine curated entries with live runtime inventory and mapped GPU VRAM."""
+def catalog(config, *, analyze=False):
+    """Inventory only by default; hardware sampling requires explicit API consent."""
     statuses = probe_runtimes(config)
-    readings = collect_resources().get("gpus", [])
-    devices = discover_system().to_dict().get("gpus", [])
-    pci_map = config.get("routing", {}).get("gpu_pci_addresses", {})
+    system = discover_system().to_dict() if analyze else {}
+    readings = collect_resources() if analyze else {}
     results = []
     for model in _MODELS:
-        runtime_rows = []
-        for runtime_name in model["runtimes"]:
-            if runtime_name not in config["runtimes"]:
-                continue
+        rows = []
+        for runtime_name in config['runtimes']:
             status = statuses.get(runtime_name, {})
-            pci = pci_map.get(runtime_name)
-            gpu = next((item for item in readings
-                        if isinstance(item, dict) and pci
-                        and str(item.get("pci_address", "")).lower() == pci.lower()), None)
-            device = next((item for item in devices if isinstance(item, dict) and pci
-                           and str(item.get("pci_address", "")).lower() == pci.lower()), None)
-            if gpu is None:
-                matching = [item for item in readings if isinstance(item, dict)
-                            and str(item.get("vendor", "")).lower() == runtime_name]
-                if len(matching) == 1:
-                    gpu = matching[0]
-            if device is None:
-                matches = [item for item in devices if isinstance(item, dict)
-                           and str(item.get("vendor", "")).lower() == runtime_name]
-                if len(matches) == 1:
-                    device = matches[0]
-            vram = gpu.get("vram_total_bytes") if isinstance(gpu, dict) else None
-            if type(vram) is not int or vram <= 0:
-                vram = None
-            installed = model["alias"] in status.get("models", [])
-            authorized = model["alias"] in status.get("authorized_models", [])
-            compatible = ("unknown" if vram is None else
-                          "recommended" if vram >= model["minimum_vram_bytes"] else "insufficient_vram")
-            runtime_rows.append({
-                "runtime": runtime_name,
-                "state": status.get("state", "unavailable"),
-                "installed": installed,
-                "authorized": authorized,
-                "gpu_name": device.get("description") if isinstance(device, dict) else None,
-                "vram_total_bytes": vram,
-                "compatibility": compatible,
-            })
-        results.append({**model, "minimum_vram_gib": model["minimum_vram_bytes"] / _GIB,
-                        "runtimes": runtime_rows})
-    return {"models": results,
-            "compatibility_note": "Estimativa conservadora de VRAM; contexto, sistema e outros processos alteram o consumo real."}
+            analysis = analyze_model(model, config, system, readings, runtime_name) if analyze else None
+            rows.append({'runtime': runtime_name, 'state': status.get('state', 'unavailable'),
+                         'installed': model['alias'] in status.get('models', []),
+                         'authorized': model['alias'] in status.get('authorized_models', []),
+                         'analysis': analysis})
+        results.append({**model, 'minimum_vram_gib': model['minimum_vram_bytes'] / _GIB, 'runtimes': rows})
+    return {'models': results, 'analysis_performed': analyze,
+            'analyzed_at': datetime.now(timezone.utc).isoformat() if analyze else None,
+            'compatibility_note': 'Estimativas locais, não garantia de execução. Contexto de referência: 4096 tokens; sem benchmark.'
+            if analyze else 'Autorize a análise para consultar estimativas GPU e CPU/RAM. Nenhum modelo será executado.'}
 
 
 def persist_authorized_model(paths, config, runtime, alias):
@@ -177,7 +146,7 @@ class ModelPullManager:
 
     def start(self, runtime, alias, base_url):
         model = _BY_ALIAS.get(alias)
-        if model is None or runtime not in model["runtimes"]:
+        if model is None or not isinstance(runtime, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", runtime):
             raise ValueError("Model is not supported by this runtime.")
         parts = urlsplit(base_url)
         if (parts.scheme != "http" or parts.hostname not in {"127.0.0.1", "localhost", "::1"}

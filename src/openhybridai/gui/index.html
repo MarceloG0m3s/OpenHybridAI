@@ -19,15 +19,15 @@
     <a href="#overview" aria-current="page">Visão geral</a>
     <a href="#models">Modelos locais</a>
     <a href="#chat">Conversa</a>
-    <a href="#execution">Execução</a>
-    <a href="#hardware">Hardware</a>
-    <a href="#diagnostics">Configurações e diagnósticos</a>
-    <a href="#integrations">Integração API</a>
+    <a href="#execution">Atividade</a>
+    <a href="#hardware">Meu computador</a>
+    <a href="#diagnostics">Configurações</a>
   </nav>
   <main id="app" aria-live="polite">
     <section id="overview" aria-labelledby="overview-title">
       <p class="eyebrow">STATUS</p>
       <h2 id="overview-title">Visão geral</h2>
+      <p class="muted">Comece em <a href="#chat">Conversa</a> para falar com uma IA. Em <a href="#models">Modelos locais</a>, você encontra opções para usar neste computador. Para conectar uma IA pela internet, abra <a href="#diagnostics">Configurações</a>.</p>
       <article class="panel">
         <div class="panel-heading">
           <div>
@@ -42,13 +42,19 @@
     </section>
     <section id="models" aria-labelledby="models-title" hidden>
       <p class="eyebrow">CATÁLOGO LOCAL</p>
-      <h2 id="models-title">Modelos e runtimes</h2>
-      <p class="muted">A disponibilidade não comprova inferência nem execução na GPU.</p>
+      <h2 id="models-title">Modelos no meu computador</h2>
+      <div class="online-shortcut"><p class="muted">Prefere uma IA pela internet? Conecte sua conta NVIDIA.</p><a class="action-link" href="#integrations">Usar IA online</a></div>
+      <p class="muted">Modelos são as IAs que você pode usar. Estar na lista ainda não significa que já foram testados neste computador.</p>
       <div id="runtime-list" class="runtime-list"></div>
       <section class="model-catalog-section" aria-labelledby="model-catalog-title">
         <p class="eyebrow">DOWNLOADS GRATUITOS</p>
         <h3 id="model-catalog-title">Catálogo local</h3>
-        <p class="muted">Escolha o runtime e confirme cada download. A estimativa de VRAM é orientativa; não garante que o modelo caiba ou rode nessa GPU.</p>
+        <p class="muted">Descubra quais modelos podem caber no seu computador. Com sua permissão, vamos consultar o processador, a memória e as placas de vídeo. Os dados ficam aqui; nada será baixado ou executado nesta análise.</p>
+        <div class="integration-actions">
+          <button id="model-analyze" type="button">Analisar meu computador</button>
+          <button id="model-analysis-clear" type="button" hidden>Limpar análise</button>
+        </div>
+        <p id="model-analysis-status" class="muted" role="status">Você pode explorar o catálogo ou analisar seu computador para ver as estimativas.</p>
         <p id="model-download-status" class="muted" role="status" aria-live="polite">Consultando modelos gratuitos…</p>
         <div id="model-catalog-list" class="model-catalog-list" aria-live="polite">
           <p class="empty-state">Consultando catálogo…</p>
@@ -57,7 +63,7 @@
     </section>
     <section id="execution" aria-labelledby="execution-title" hidden>
       <p class="eyebrow">ACOMPANHAMENTO</p>
-      <h2 id="execution-title">Execução</h2>
+      <h2 id="execution-title">Atividade</h2>
       <p id="execution-status" class="muted" aria-live="polite">Consultando fila e runtimes…</p>
       <p class="checked-at">Última consulta: <time id="execution-checked-at">—</time></p>
       <div class="execution-grid">
@@ -76,8 +82,9 @@
       </div>
     </section>
     <section id="chat" aria-labelledby="chat-title" hidden>
-      <p class="eyebrow">INFERÊNCIA</p>
+      <p class="eyebrow">FALE COM A IA</p>
       <h2 id="chat-title">Conversa</h2>
+      <div class="online-shortcut"><p class="muted">Para conversar pela internet, conecte a NVIDIA e depois escolha o modelo online abaixo.</p><a class="action-link" href="#integrations">Usar IA online</a></div>
       <article class="panel chat-panel">
         <label for="chat-model">Modelo</label>
         <select id="chat-model">
@@ -92,9 +99,9 @@
         <form id="chat-form">
           <label for="chat-prompt">Mensagem</label>
           <textarea id="chat-prompt" rows="5" maxlength="65536" required
-            placeholder="Escreva uma mensagem para o modelo"></textarea>
+            placeholder="Ex.: Explique energia solar de um jeito simples."></textarea>
           <div class="chat-actions">
-            <p class="muted">As mensagens ficam apenas nesta página e não são enviadas como histórico.</p>
+            <p class="muted">Cada mensagem é enviada separadamente: a IA não recebe as anteriores. Ao recarregar a página, a conversa é apagada.</p>
             <button id="chat-send" type="submit" disabled>Enviar</button>
           </div>
         </form>
@@ -104,14 +111,14 @@
     </section>
     <section id="diagnostics" aria-labelledby="diagnostics-title" hidden>
       <p class="eyebrow">CONFIGURAÇÕES ATUAIS</p>
-      <h2 id="diagnostics-title">Configurações e diagnósticos</h2>
-      <p class="muted">Consulta da instalação e dos serviços locais. Disponibilidade não confirma inferência validada.</p>
-      <p><a href="#integrations">Configurar integração NVIDIA</a></p>
+      <h2 id="diagnostics-title">Configurações</h2>
+      <p class="muted">Confira se a instalação e os serviços estão disponíveis. Esta tela apenas consulta as informações; para testar uma resposta da IA, abra Conversa.</p>
+      <p><a href="#integrations">Conectar uma IA online da NVIDIA</a></p>
       <div id="diagnostics-list" class="execution-grid" aria-live="polite"></div>
     </section>
     <section id="integrations" aria-labelledby="integrations-title" hidden>
       <p class="eyebrow">CONEXÕES</p>
-      <h2 id="integrations-title">Integração API</h2>
+      <h2 id="integrations-title">IA online</h2>
       <article class="panel integration-panel">
         <div class="panel-heading">
           <div>
@@ -120,7 +127,7 @@
           </div>
           <span id="nvidia-api-status" class="status-pill">Consultando</span>
         </div>
-        <p class="muted">Conecte sua chave para usar o endpoint gratuito de desenvolvimento da NVIDIA. A chave fica protegida no servidor local e não é enviada de volta para esta página.</p>
+        <p class="muted">Use uma IA pela internet com o serviço gratuito de desenvolvimento da NVIDIA. A chave API é o código de acesso da sua conta: ela fica salva neste computador e não é exibida novamente nesta página.</p>
         <form id="nvidia-api-form" class="integration-form">
           <label for="nvidia-api-key">Chave API NVIDIA</label>
           <input id="nvidia-api-key" name="api_key" type="password" autocomplete="new-password"
@@ -135,19 +142,19 @@
     </section>
     <section id="hardware" aria-labelledby="hardware-title" hidden>
       <p class="eyebrow">ESTAÇÃO</p>
-      <h2 id="hardware-title">Hardware</h2>
-      <p class="muted">Leituras atuais da estação. Hardware detectado não significa inferência validada.</p>
+      <h2 id="hardware-title">Meu computador</h2>
+      <p class="muted">Veja o processador, a memória e as placas de vídeo, além do uso atual. Encontrar uma placa não confirma que ela já consegue executar uma IA.</p>
       <p class="checked-at">Última consulta: <time id="hardware-checked-at">—</time></p>
       <div class="hardware-grid">
         <section class="panel" aria-labelledby="inventory-title">
-          <p class="eyebrow">INVENTÁRIO</p>
+          <p class="eyebrow">SEU COMPUTADOR</p>
           <h3 id="inventory-title">Sistema e dispositivos</h3>
           <div id="hardware-inventory" class="hardware-list" aria-live="polite">
             <p class="empty-state">Consultando inventário…</p>
           </div>
         </section>
         <section class="panel" aria-labelledby="telemetry-title">
-          <p class="eyebrow">TELEMETRIA</p>
+          <p class="eyebrow">USO AGORA</p>
           <h3 id="telemetry-title">Uso atual de recursos</h3>
           <div id="hardware-telemetry" class="hardware-list" aria-live="polite">
             <p class="empty-state">Consultando telemetria…</p>

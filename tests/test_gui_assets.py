@@ -20,7 +20,7 @@ class GUIAssetContractTests(unittest.TestCase):
                                                 "/v1/runtimes", "/v1/scheduler",
                                                 "/v1/system", "/v1/resources",
                                                 "/v1/chat/status", "/v1/settings/nvidia",
-                                                "/v1/models/catalog", "/v1/models/catalog"])
+                                                "/v1/models/catalog"])
         self.assertNotRegex(self.script, r"https?://")
         self.assertIn('"/v1/inference"', self.script)
         self.assertIn('"/v1/nvidia/chat"', self.script)

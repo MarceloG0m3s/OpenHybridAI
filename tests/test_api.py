@@ -119,6 +119,25 @@ class LocalAPITests(unittest.TestCase):
         self.assertEqual(json.loads(body), expected)
         catalog.assert_called_once()
 
+    def test_analysis_requires_exact_confirmation_and_same_origin(self):
+        with patch('openhybridai.api.catalog_models') as analyze:
+            self.assertEqual(self.post('/v1/models/analyze', {'confirmed': False})[0], 403)
+            self.assertEqual(self.post('/v1/models/analyze', {'confirmed': 1})[0], 403)
+            self.assertEqual(self.post('/v1/models/analyze', {'confirmed': True, 'extra': 1})[0], 400)
+            self.assertEqual(self.post('/v1/models/analyze', {'confirmed': True},
+                {'Content-Type': 'application/json', 'Origin': 'https://example.invalid'})[0], 403)
+            self.assertEqual(self.get('/v1/models/analyze')[0], 404)
+            analyze.assert_not_called()
+
+    def test_confirmed_analysis_is_read_only_and_not_saved(self):
+        with patch('openhybridai.api.catalog_models', return_value={'analysis_performed': True}) as analyze, \
+                patch.object(self.server.model_pull_manager, 'start') as pull:
+            status, body = self.post('/v1/models/analyze', {'confirmed': True})
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)['analysis_performed'])
+        self.assertEqual(analyze.call_args.kwargs, {'analyze': True})
+        pull.assert_not_called()
+
     def test_model_download_requires_exact_curated_request_and_confirmation(self):
         with patch.object(self.server.model_pull_manager, "start") as start:
             self.assertEqual(self.post("/v1/models/download", {

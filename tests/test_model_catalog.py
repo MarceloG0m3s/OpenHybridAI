@@ -19,46 +19,30 @@ class ModelCatalogTests(unittest.TestCase):
             "routing": {"gpu_pci_addresses": {"amd": "0000:2d:00.0", "nvidia": "0000:04:00.0"}},
         }
 
-    def test_catalog_reports_compatibility_and_never_exposes_pci_address(self):
-        statuses = {name: {"state": "available", "models": [], "authorized_models": []}
-                    for name in self.config["runtimes"]}
-        system = SimpleNamespace(to_dict=lambda: {"gpus": [
-            {"pci_address": "0000:2d:00.0", "description": "AMD Radeon RX 6800"},
-            {"pci_address": "0000:04:00.0", "description": "NVIDIA RTX 2060"},
-        ]})
-        readings = {"gpus": [
-            {"pci_address": "0000:2d:00.0", "vendor": "amd", "vram_total_bytes": 16 * 1024**3},
-            {"pci_address": "0000:04:00.0", "vendor": "nvidia", "vram_total_bytes": 6 * 1024**3},
-        ]}
-        with patch("openhybridai.model_catalog.probe_runtimes", return_value=statuses), \
-                patch("openhybridai.model_catalog.collect_resources", return_value=readings), \
-                patch("openhybridai.model_catalog.discover_system", return_value=system):
+    def test_basic_catalog_never_samples_hardware(self):
+        with patch("openhybridai.model_catalog.probe_runtimes", return_value={}), \
+                patch("openhybridai.model_catalog.collect_resources") as resources, \
+                patch("openhybridai.model_catalog.discover_system") as system:
             result = catalog(self.config)
-        qwen = next(model for model in result["models"]
-                    if model["alias"] == "qwen3:4b-instruct-2507-q4_K_M")
-        by_runtime = {row["runtime"]: row for row in qwen["runtimes"]}
-        self.assertEqual(by_runtime["amd"]["compatibility"], "recommended")
-        self.assertEqual(by_runtime["nvidia"]["compatibility"], "recommended")
-        self.assertEqual(by_runtime["amd"]["gpu_name"], "AMD Radeon RX 6800")
-        self.assertTrue(by_runtime["amd"]["authorized"] is False)
-        self.assertTrue(all("gpu_pci_address" not in row for model in result["models"]
-                            for row in model["runtimes"]))
+        resources.assert_not_called()
+        system.assert_not_called()
+        self.assertFalse(result['analysis_performed'])
+        self.assertIsNone(result['analyzed_at'])
+        self.assertTrue(all(row['analysis'] is None for model in result['models'] for row in model['runtimes']))
 
-    def test_ambiguous_or_missing_vram_is_unknown(self):
-        with patch("openhybridai.model_catalog.probe_runtimes", return_value={
-            "amd": {"state": "available", "models": [], "authorized_models": []},
-            "nvidia": {"state": "available", "models": [], "authorized_models": []},
-        }), patch("openhybridai.model_catalog.collect_resources", return_value={"gpus": [
-            {"vendor": "amd", "vram_total_bytes": 16 * 1024**3},
-            {"vendor": "amd", "vram_total_bytes": 8 * 1024**3},
-        ]}), patch("openhybridai.model_catalog.discover_system", return_value=SimpleNamespace(
-            to_dict=lambda: {"gpus": []})):
-            result = catalog(self.config)
-        qwen = next(model for model in result["models"]
-                    if model["alias"] == "qwen3:4b-instruct-2507-q4_K_M")
-        by_runtime = {row["runtime"]: row for row in qwen["runtimes"]}
-        self.assertEqual(by_runtime["amd"]["compatibility"], "unknown")
-        self.assertEqual(by_runtime["nvidia"]["compatibility"], "unknown")
+    def test_confirmed_analysis_uses_one_snapshot_and_supports_default_runtime(self):
+        self.config['runtimes']['default'] = self.config['runtimes'].pop('amd')
+        with patch("openhybridai.model_catalog.probe_runtimes", return_value={}), \
+                patch("openhybridai.model_catalog.collect_resources", return_value={}) as resources, \
+                patch("openhybridai.model_catalog.discover_system", return_value=SimpleNamespace(
+                    to_dict=lambda: {'tools': {'secret': '/private'}})) as system:
+            result = catalog(self.config, analyze=True)
+        resources.assert_called_once()
+        system.assert_called_once()
+        self.assertTrue(result['analysis_performed'])
+        self.assertTrue(result['analyzed_at'])
+        self.assertIn('default', [row['runtime'] for row in result['models'][0]['runtimes']])
+        self.assertNotIn('/private', str(result))
 
     def test_allowlist_persistence_accepts_curated_alias_only_and_preserves_other_config(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -22,7 +22,7 @@ The packaging version `0.1.0a0` corresponds to the CLI display `0.1.0-alpha`. Th
 
 ### Configuration and startup
 
-Default config: `~/.config/openhybridai/config.json`; state: `~/.local/state/openhybridai`; assets: `~/.local/share/openhybridai/assets`. XDG variables and `OPENHYBRIDAI_*` overrides take precedence. Preserve your existing configuration. For a new installation, create a config file only after choosing the local endpoint and explicit model allowlist; examples are in [MVP scope](MVP_SCOPE.md). Empty allowlists prevent inference until models are explicitly authorized. The catalog currently recognizes configured `amd` and `nvidia` runtime names; CPU/RAM eligibility analysis remains pending.
+Default config: `~/.config/openhybridai/config.json`; state: `~/.local/state/openhybridai`; assets: `~/.local/share/openhybridai/assets`. XDG variables and `OPENHYBRIDAI_*` overrides take precedence. Preserve your existing configuration. For a new installation, create a config file only after choosing the local endpoint and explicit model allowlist; examples are in [MVP scope](MVP_SCOPE.md). Empty allowlists prevent inference until models are explicitly authorized. The catalog recognizes configured runtime names, including `default`. GPU and CPU/RAM memory estimates require explicit setup-analysis consent; they do not validate backend support or force an execution mode.
 
 If you already use a trusted storage environment file, load it before every startup. For the existing Bazzite reference configuration only:
 
@@ -83,7 +83,7 @@ Execute os comandos de **Prerequisites and build** na raiz do repositório. Eles
 
 ### Configuração e uso
 
-Os padrões são `~/.config/openhybridai/config.json`, `~/.local/state/openhybridai` e `~/.local/share/openhybridai/assets`. Variáveis XDG e `OPENHYBRIDAI_*` podem alterá-los. Preserve configurações existentes. Em instalação nova, crie a configuração após escolher endpoint local e modelos explicitamente autorizados, seguindo [escopo do MVP](MVP_SCOPE.md). Uma lista autorizada vazia bloqueia inferência. O catálogo atual reconhece runtimes configurados com nomes `amd`/`nvidia`; a análise de elegibilidade CPU/RAM está pendente.
+Os padrões são `~/.config/openhybridai/config.json`, `~/.local/state/openhybridai` e `~/.local/share/openhybridai/assets`. Variáveis XDG e `OPENHYBRIDAI_*` podem alterá-los. Preserve configurações existentes. Em instalação nova, crie a configuração após escolher endpoint local e modelos explicitamente autorizados, seguindo [escopo do MVP](MVP_SCOPE.md). Uma lista autorizada vazia bloqueia inferência. O catálogo reconhece os nomes dos runtimes configurados, inclusive `default`. Estimativas de memória GPU e CPU/RAM exigem consentimento para análise; não validam backend nem forçam modo de execução.
 
 Se já usa `~/.config/openhybridai/storage.env`, carregue esse arquivo confiável antes de iniciar, conforme o exemplo acima. Não copie UUIDs, endereços PCI ou caminhos de outra máquina. A instalação padrão no diretório pessoal não exige disco externo; volumes personalizados seguem as verificações do Storage Guard.
 
