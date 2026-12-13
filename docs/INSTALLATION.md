@@ -45,7 +45,7 @@ Starting OpenHybridAI does not start Ollama. On the reference workstation, if th
 systemctl --user start openhybridai-ollama-amd.service openhybridai-ollama-nvidia.service
 ```
 
-On another machine, use that installation's documented Ollama startup method. Do not create services with these names merely by copying the command. Refresh status after services finish starting. An accessible model inventory is not proof of successful GPU inference. Test one authorized local model before moving to larger workloads. Low RAM/VRAM or high swap can block inference; free resources rather than disabling protection. NVIDIA key setup remains optional and uses the existing Integration API screen; no key is needed for installation tests.
+On another machine, use that installation's documented Ollama startup method. Do not create services with these names merely by copying the command. Refresh status after services finish starting. An accessible model inventory is not proof of successful GPU inference. Test one authorized local model before moving to larger workloads. Low RAM/VRAM or high swap can block inference; free resources rather than disabling protection. NVIDIA key setup remains optional and is available through Settings → Connect NVIDIA online AI; no key is needed for installation tests.
 
 ### Upgrade and remove
 
@@ -66,7 +66,7 @@ Use a **disposable** venv because the final step uninstalls the package from tha
 ```bash
 python3 -m venv .venv-package
 .venv-package/bin/python -m pip install --no-deps dist/openhybridai-0.1.0a0-py3-none-any.whl
-.venv-package/bin/python -I scripts/check_installed.py
+.venv-package/bin/python -I scripts/check_installed.py --upgrade-wheel dist/openhybridai-0.1.0a0-py3-none-any.whl
 ```
 
 The check rejects source-tree imports, runs the installed CLI from a temporary directory, starts the loopback API twice with temporary configuration, checks packaged GUI/probe assets, and verifies that uninstall preserves temporary config/state/assets. It creates a temporary directory inside the user's home for the default storage policy, then removes that directory. It makes no model/cloud requests and does not use existing credentials. Success is not a hardware or full user-installation acceptance test.
@@ -89,7 +89,7 @@ Se já usa `~/.config/openhybridai/storage.env`, carregue esse arquivo confiáve
 
 Execute os comandos `storage status` e `serve` acima. Mantenha o terminal aberto, acesse `http://127.0.0.1:8765/#diagnostics` no navegador e use Ctrl+C para encerrar. Escolha outra porta livre se necessário. O pacote instalado dispensa `PYTHONPATH=src`.
 
-Iniciar a API não inicia Ollama. Na estação de referência, o comando `systemctl --user start` acima inicia os dois serviços já configurados; em outra máquina, siga o método de inicialização daquela instalação Ollama. Não pressuponha que esses serviços existam. Após a inicialização, atualize o status. Inventário disponível não comprova inferência na GPU. Teste um modelo autorizado antes de cargas maiores. Falta de RAM/VRAM ou swap ocupada pode bloquear execução: libere recursos. A chave NVIDIA é opcional, cadastrada na tela Integração API, e não é usada na validação de instalação.
+Iniciar a API não inicia Ollama. Na estação de referência, o comando `systemctl --user start` acima inicia os dois serviços já configurados; em outra máquina, siga o método de inicialização daquela instalação Ollama. Não pressuponha que esses serviços existam. Após a inicialização, atualize o status. Inventário disponível não comprova inferência na GPU. Teste um modelo autorizado antes de cargas maiores. Falta de RAM/VRAM ou swap ocupada pode bloquear execução: libere recursos. A chave NVIDIA é opcional, cadastrada em Configurações → Conectar uma IA online da NVIDIA, e não é usada na validação de instalação.
 
 ### Atualização e remoção
 
@@ -100,3 +100,13 @@ Para remover apenas a aplicação, use o comando `pip uninstall openhybridai` ac
 ### Verificação reproduzível
 
 Os comandos de **Reproduce the package check** devem usar ambiente **descartável**: o teste desinstala o pacote desse ambiente ao terminar. Ele recusa importações do checkout, confere CLI e arquivos do pacote, sobe a API duas vezes com configuração temporária e verifica preservação de configuração/estado/assets após remoção. Os dados de teste ficam temporariamente sob o diretório pessoal e são limpos ao final. Nenhuma inferência, download de modelo, chamada de nuvem ou chave existente é usada. Passar nesse teste não valida hardware nem todos os passos manuais de instalação.
+
+### Start again after closing the session / Abrir novamente após fechar a sessão
+
+Closing the terminal or restarting the machine can stop the development preview. Start your configured Ollama services, load your trusted storage environment, then run the **installed** `openhybridai serve` command above and keep its terminal open. Open the root URL for Conversation; choose local or online. This guide does not enable login autostart or install system services. If local models are missing, first check the Ollama service and refresh status.
+
+Fechar o terminal ou reiniciar o computador pode encerrar a prévia. Inicie seus serviços Ollama configurados, carregue o ambiente de armazenamento confiável e execute o comando **instalado** `openhybridai serve` acima, mantendo o terminal aberto. Abra o endereço inicial para entrar em Conversa e escolha local ou online. Este guia não ativa inicialização no login nem instala serviços do sistema. Se faltarem modelos locais, confira primeiro o serviço Ollama e atualize o status.
+
+The optional `--upgrade-wheel` check reinstalls the supplied local wheel without network/dependencies between API starts, verifies configuration, SQLite data, assets and a fictitious credential with private permissions, then uninstalls only the disposable package. It validates same-version reinstall, not migration from every historic release.
+
+A opção `--upgrade-wheel` reinstala o pacote local sem rede/dependências entre as inicializações da API, verifica configuração, dados SQLite, arquivos e uma credencial fictícia com permissões privadas e depois remove apenas o pacote descartável. Valida reinstalação da mesma versão, não migração de todas as versões históricas.

@@ -7,11 +7,11 @@ Escopo decidido em 11/12/2026: primeira alfa Linux/Bazzite; Windows na versão s
 | Área | Evidência / pendência |
 |---|---|
 | Pacote instalado | PR #39: teste reproduzível de CLI, assets, API, reinício e remoção com dados preservados; CI Ubuntu 3.11–3.13 adicionado |
-| Referência local | Usuário confirmou modelos disponíveis e inferência após liberar memória; teste anterior não substitui aceitação da candidata instalada |
+| Referência local | PR #42: candidata instalada respondeu com Qwen AMD/NVIDIA e Bolt AMD; ver relatório Bazzite. Qualidade e fluidez visual não medidas |
 | GUI | Usuário aceitou diagnósticos da PR #38; repetir fluxo crítico na candidata instalada |
-| Instalação manual Bazzite | Reproduzir guia com novo ambiente, configurar endpoint/allowlist, iniciar Ollama e API, atualizar e remover sem perder dados |
+| Instalação Bazzite | PR #42: Python 3.12 isolado, wheel instalado, reinício, reinstalação e remoção preservando dados/chave fictícios passaram. Instalação por iniciante e reboot do SO pendentes |
 | Catálogo e download | Validar confirmação, progresso, falha e autorização somente após sucesso; não inferir sucesso real apenas dos testes simulados |
-| Análise autorizada do setup | PR #40 implementa estimativas; aceitação visual e validação física pendentes: consentimento para leitura, lista única GPU e CPU/RAM, modo de execução e desempenho estimado explícitos |
+| Análise autorizada do setup | PR #40 integrada e apresentação aprovada; análise real com/sem consentimento verificada na PR #42; validação física ampla pendente: consentimento para leitura, lista única GPU e CPU/RAM, modo de execução e desempenho estimado explícitos |
 | NVIDIA API | Revalidar consentimento por mensagem, chave protegida, erros de autenticação e política de custo zero; chamada real só com autorização e condição gratuita confirmada |
 | Persistência/recuperação | Revalidar configuração, chave e estado após reinício da candidata; tratar serviço parado e volume indisponível sem perda de dados |
 | Proteção do desktop | Testes de bloqueio simulados e ensaio físico limitado conforme funcionalidades incluídas; não prometer fluidez ou suporte universal |
@@ -19,7 +19,7 @@ Escopo decidido em 11/12/2026: primeira alfa Linux/Bazzite; Windows na versão s
 
 ### Próxima ampliação do catálogo
 
-O usuário escolheu uma única lista com opções GPU e CPU/RAM e indicação de desempenho esperado. A PR #40 acrescenta estimativas de RAM/VRAM com reservas, mapeamento explícito e consentimento por consulta. Ainda não comprova execução integral GPU/CPU nem desempenho; a aceitação visual e validações físicas continuam pendentes.
+O usuário escolheu uma única lista com opções GPU e CPU/RAM e indicação de desempenho esperado. A PR #40 acrescenta estimativas de RAM/VRAM com reservas, mapeamento explícito e consentimento por consulta. Ainda não comprova execução integral GPU/CPU nem desempenho; a apresentação foi aprovada; validações físicas amplas continuam pendentes.
 
 Critérios de aceitação da análise:
 
@@ -38,6 +38,12 @@ Decision on 2026-12-11: first alpha on Linux/Bazzite; Windows in the following v
 
 PR #39 adds an installed-package check (CLI/assets/API/restart/data-preserving uninstall) and Ubuntu Python 3.11–3.13 CI. Existing user-confirmed local inference and diagnostics are useful evidence, but do not replace validation of the installed release candidate. Remaining acceptance includes manual Bazzite setup/upgrade/removal, confirmed downloads and failure recovery, credential/state persistence, NVIDIA consent and zero-cost safeguards, bounded physical desktop validation, compatibility matrix, release notes and owner approval. Live API calls require authorization and confirmed free-use conditions.
 
-The requested permission-based hardware catalog now has heuristic implementation in PR #40; browser and physical validation remain pending. The user chose one list covering GPU and CPU/RAM with expected performance. The estimates and runtime labels do not prove full GPU/CPU execution.
+The requested permission-based hardware catalog now has heuristic implementation in PR #40; browser presentation was accepted; broad physical validation remains pending. The user chose one list covering GPU and CPU/RAM with expected performance. The estimates and runtime labels do not prove full GPU/CPU execution.
 
 The catalog extension must specify informed local setup-read consent; separate download/inference authorization; available RAM/VRAM and desktop reserves; trustworthy runtime/backend mapping; context assumptions; unknown status for missing data; GPU/CPU/hybrid execution modes and limitations; qualitative estimates rather than fabricated throughput. Validated status and tokens/s require authorized measurements on the specific model/runtime/setup. Test no-GPU setups, insufficient memory, multiple GPUs, stopped runtimes, denied consent and unavailable telemetry. Record candidate revision, environment, action and limitations without private prompts or credentials.
+
+## PR #42 — evidence and release gate / evidências e condição de publicação
+
+See [Bazzite evidence](ALPHA_BAZZITE_VALIDATION.md) and [draft release notes](releases/v0.1.0-alpha-draft.md). The installed candidate passed local inference, restart/reinstall/uninstall preservation and runtime stop/recovery tests on Bazzite. Denied cloud/download consent was checked without external calls. Remaining gates: user acceptance of the installed candidate, current online/free-account validation, real download recovery and final supported-environment/limitations acceptance. No release/tag has been published by this preparation.
+
+Consulte as [evidências Bazzite](ALPHA_BAZZITE_VALIDATION.md) e as [notas em rascunho](releases/v0.1.0-alpha-draft.md). A candidata instalada passou em inferência local, preservação no reinício/reinstalação/remoção e recuperação de runtime. A recusa de consentimento online/download foi conferida sem chamadas externas. Restam aceitação pelo usuário da candidata instalada, validação online/condições gratuitas atuais, recuperação de download real e aprovação final do ambiente suportado/limitações. Esta preparação não publicou release nem tag.

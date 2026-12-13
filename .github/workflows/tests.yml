@@ -44,5 +44,5 @@ jobs:
         run: |
           python -m venv .venv-package
           .venv-package/bin/python -m pip install --no-deps dist/*.whl
-      - name: Check installed CLI, assets, restart and uninstall
-        run: .venv-package/bin/python -I scripts/check_installed.py
+      - name: Check installed CLI, assets, reinstall, restart and uninstall
+        run: .venv-package/bin/python -I scripts/check_installed.py --upgrade-wheel dist/openhybridai-0.1.0a0-py3-none-any.whl
