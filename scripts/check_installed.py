@@ -4,6 +4,7 @@ Run with that environment's Python. Never imports from the checkout, performs
 inference, downloads models, or contacts cloud providers. Temporary user data
 lives under the current user's home to exercise the default storage policy.
 """
+import argparse
 import http.client
 import importlib.metadata
 import importlib.resources
@@ -67,6 +68,13 @@ def exercise_api(env, cwd, expected):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--upgrade-wheel', type=Path,
+                        help='Reinstall this local wheel between starts to verify data preservation.')
+    args = parser.parse_args()
+    wheel = args.upgrade_wheel.resolve() if args.upgrade_wheel else None
+    if wheel:
+        check(wheel.is_file() and wheel.suffix == '.whl', 'Expected an existing local wheel.')
     check(sys.prefix != sys.base_prefix, 'Use a disposable virtual environment containing the installed wheel.')
     import openhybridai
     check(Path(openhybridai.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()),
@@ -97,13 +105,24 @@ def main():
         asset.parent.mkdir(parents=True)
         asset.write_text('preserve user assets')
         before = config.read_bytes()
+        key = config.parent / 'nvidia.env'
+        key.write_text('NVIDIA_API_KEY=install-check-not-a-real-key\n')
+        key.chmod(0o600)
+        key_before = key.read_bytes()
         result = subprocess.run([str(executable), '--version'], cwd=root, env=env,
                                 check=True, capture_output=True, text=True, timeout=10)
         check(result.stdout.strip() == f'OpenHybridAI {openhybridai.__version__}',
               'CLI version does not match the installed module.')
         database = root / 'state/openhybridai/openhybridai.sqlite3'
         for iteration in range(2):
+            if iteration == 1 and wheel:
+                result = subprocess.run([sys.executable, '-I', '-m', 'pip', 'install',
+                                         '--no-index', '--no-deps', '--force-reinstall', str(wheel)],
+                                        cwd=root, env=env, capture_output=True, timeout=60)
+                check(result.returncode == 0, 'Local wheel reinstall failed.')
             exercise_api(env, root, expected)
+            check(key.read_bytes() == key_before and key.stat().st_mode & 0o777 == 0o600,
+                  'Restart/reinstall changed the test credential or its permissions.')
             check(config.read_bytes() == before, 'API startup changed existing configuration.')
             check(asset.read_text() == 'preserve user assets', 'API startup changed user assets.')
             with sqlite3.connect(database) as connection:
@@ -118,12 +137,18 @@ def main():
         check(subprocess.run([sys.executable, '-I', '-m', 'pip', 'uninstall', '-y', 'openhybridai'],
                              cwd=root, env=env, capture_output=True, timeout=30).returncode == 0,
               'Uninstall failed.')
+        check(key.read_bytes() == key_before and key.stat().st_mode & 0o777 == 0o600,
+              'Uninstall changed the test credential or its permissions.')
         check(config.read_bytes() == before and database.is_file()
               and asset.read_text() == 'preserve user assets', 'Uninstall removed user data.')
+        with sqlite3.connect(database) as connection:
+            check(connection.execute('SELECT value FROM install_check').fetchone() == ('preserved',),
+                  'Uninstall changed persisted state.')
         result = subprocess.run([sys.executable, '-I', '-c', 'import openhybridai'],
                                 cwd=root, env=env, capture_output=True, timeout=10)
         check(result.returncode != 0, 'Package remains importable after uninstall.')
-    print(f'PASS: installed wheel {version}; CLI, packaged assets, API restart and data-preserving uninstall.')
+    upgrade = ', local wheel reinstall' if wheel else ''
+    print(f'PASS: installed wheel {version}; CLI, packaged assets, API restart{upgrade}, credential permissions and data-preserving uninstall.')
 
 
 if __name__ == '__main__':

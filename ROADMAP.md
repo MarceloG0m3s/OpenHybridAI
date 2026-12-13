@@ -110,12 +110,13 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #33 | Hardware dashboard | Implemented; reference-workstation visual acceptance pending |
 | #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; regular-browser acceptance pending |
 | #35 | Scheduler and runtime manager | Merged |
-| #36 | Curated free local model catalog and confirmed downloads | In progress |
+| #36 | Curated free local model catalog and confirmed downloads | Merged; physical download acceptance tracked separately |
 | #37 | Memory messages and platform requirements | Merged |
 | #38 | Read-only settings and diagnostics | Merged; owner browser acceptance confirmed |
 | #39 | Reproducible Linux installation and alpha acceptance | Merged |
 | #40 | Consented GPU and CPU/RAM catalog estimates | Merged; owner accepted browser presentation; physical validation pending |
-| #41 | Open in Conversation with an explicit local/online choice | Implemented; browser acceptance pending |
+| #41 | Open in Conversation with an explicit local/online choice | Merged |
+| #42 | Linux/Bazzite alpha candidate preparation and evidence | In progress; not a published release |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -500,12 +501,13 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #33 | Dashboard de hardware | Implementado; aceitação visual na estação de referência pendente |
 | #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; aceitação no navegador habitual pendente |
 | #35 | Gerenciador de escalonamento e runtimes | Merged |
-| #36 | Catálogo gratuito de modelos locais e downloads confirmados | Em andamento |
+| #36 | Catálogo gratuito de modelos locais e downloads confirmados | Merged; aceitação de download real acompanhada separadamente |
 | #37 | Mensagens de memória e requisitos de plataforma | Merged |
 | #38 | Configurações e diagnósticos somente leitura | Merged; aceitação visual confirmada pelo responsável |
 | #39 | Instalação Linux reproduzível e aceitação da alfa | Merged |
 | #40 | Estimativas GPU e CPU/RAM mediante consentimento | Merged; apresentação aprovada no navegador; validação física pendente |
-| #41 | Abrir em Conversa com escolha explícita entre local e online | Implementado; aceitação visual pendente |
+| #41 | Abrir em Conversa com escolha explícita entre local e online | Merged |
+| #42 | Preparação e evidências da candidata alfa Linux/Bazzite | Em andamento; não é release publicada |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 
