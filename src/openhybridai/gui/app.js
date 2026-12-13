@@ -12,6 +12,9 @@ const PRIORITY_STORAGE_KEY = "openhybridai.chat.local-priority.v1";
 const MAX_MODEL_DOWNLOAD_POLLS = 900;
 const MODEL_DOWNLOAD_POLL_MS = 1000;
 let LOCAL_CHAT_ROUTES = [];
+let chatMode = null;
+let chatOnlineReady = false;
+let chatInFlight = false;
 let modelAnalysisController = null;
 let modelCatalogRevision = 0;
 let lastModelCatalog = null;
@@ -103,7 +106,7 @@ function updateChatDestination() {
   const destination = document.getElementById("chat-destination");
   const priority = document.getElementById("chat-priority");
   const route = LOCAL_CHAT_ROUTES.find((item) => item.value === value);
-  priority.hidden = value !== "auto";
+  priority.hidden = chatMode !== "local" || value !== "auto";
   if (route) {
     destination.textContent = `Executa localmente no runtime ${route.runtime.toUpperCase()} (${route.model}).`;
   } else if (value === "ultra") {
@@ -111,7 +114,7 @@ function updateChatDestination() {
   } else if (value === "auto") {
     destination.textContent = "Usa a primeira rota local disponível na prioridade escolhida, sem fallback após iniciar a inferência.";
   } else {
-    destination.textContent = "Nenhuma rota de inferência está disponível.";
+    destination.textContent = chatMode ? "Selecione um modelo disponível para continuar." : "Primeiro, escolha Neste computador ou Online.";
   }
 }
 
@@ -675,8 +678,8 @@ async function fetchHardware() {
 }
 
 function selectView() {
-  const selected = ["models", "chat", "execution", "hardware", "integrations", "diagnostics"].includes(window.location.hash.slice(1))
-    ? window.location.hash.slice(1) : "overview";
+  const selected = ["overview", "models", "chat", "execution", "hardware", "integrations", "diagnostics"].includes(window.location.hash.slice(1))
+    ? window.location.hash.slice(1) : "chat";
   const root = document.getElementById("app");
   root.querySelector("#overview").hidden = selected !== "overview";
   root.querySelector("#models").hidden = selected !== "models";
@@ -761,36 +764,91 @@ async function removeNvidiaSettings() {
   }
 }
 
-function updateChatOptions(status, runtimePayload) {
+function chatSelectionReady() {
+  const value = document.getElementById("chat-model").value;
+  if (chatMode === "online") return value === "ultra" && chatOnlineReady;
+  if (chatMode !== "local") return false;
+  return value === "auto" ? chatPriority().length > 0
+    : LOCAL_CHAT_ROUTES.some((route) => route.value === value);
+}
+
+function updateChatControls() {
   const select = document.getElementById("chat-model");
-  const send = document.getElementById("chat-send");
-  const previousValue = select.value;
-  LOCAL_CHAT_ROUTES = buildLocalChatRoutes(runtimePayload, status);
-  select.replaceChildren();
-  for (const route of LOCAL_CHAT_ROUTES) {
-    const option = element("option", "", route.label);
-    option.value = route.value;
-    select.append(option);
+  const help = document.getElementById("chat-mode-help");
+  const setup = document.getElementById("chat-setup");
+  for (const mode of ["local", "online"]) {
+    const button = document.getElementById(`chat-mode-${mode}`);
+    button.setAttribute("aria-pressed", String(chatMode === mode));
+    button.disabled = chatInFlight;
   }
-  const ultraReady = status?.nvidia_ultra?.configured === true;
-  const ultra = element("option", "", ultraReady
-    ? "Nemotron 3 Ultra — API NVIDIA gratuita"
-    : "Nemotron 3 Ultra — API NVIDIA indisponível");
-  ultra.value = "ultra";
-  ultra.disabled = !ultraReady;
-  select.append(ultra);
-  const automatic = element("option", "", LOCAL_CHAT_ROUTES.length
-    ? "Automático — somente modelos locais"
-    : "Automático — nenhum modelo local disponível");
-  automatic.value = "auto";
-  automatic.disabled = LOCAL_CHAT_ROUTES.length === 0;
-  select.append(automatic);
-  const previousExists = [...select.options].some((option) => option.value === previousValue && !option.disabled);
-  select.value = previousExists ? previousValue
-    : LOCAL_CHAT_ROUTES[0]?.value ?? (ultraReady ? "ultra" : "");
-  send.disabled = !LOCAL_CHAT_ROUTES.length && !ultraReady;
-  renderChatPriority();
+  select.disabled = chatInFlight || !chatMode;
+  document.getElementById("chat-send").disabled = chatInFlight || !chatSelectionReady();
+  setup.hidden = true;
+  if (!chatMode) {
+    help.textContent = "Escolha onde a IA vai responder. Sua mensagem só será enviada quando você clicar em Enviar.";
+  } else if (chatMode === "local") {
+    help.textContent = LOCAL_CHAT_ROUTES.length
+      ? "Sua mensagem será processada neste computador. Escolha um modelo local abaixo."
+      : "Nenhum modelo local está disponível agora. Confira os modelos instalados e os serviços em Modelos locais.";
+    setup.hidden = LOCAL_CHAT_ROUTES.length > 0;
+    setup.textContent = "Ver modelos locais";
+    setup.setAttribute("href", "#models");
+  } else {
+    help.textContent = chatOnlineReady
+      ? "A NVIDIA processará a mensagem pela internet. Vamos pedir sua confirmação antes de cada envio."
+      : "A conexão online ainda não está pronta. Confira sua chave NVIDIA em Configurações e atualize o status.";
+    setup.hidden = chatOnlineReady;
+    setup.textContent = "Conectar IA online da NVIDIA";
+    setup.setAttribute("href", "#integrations");
+  }
   updateChatDestination();
+}
+
+function renderChatOptions() {
+  const select = document.getElementById("chat-model");
+  const previousValue = select.value;
+  select.replaceChildren();
+  const placeholder = element("option", "", "Escolha um modelo");
+  placeholder.value = "";
+  placeholder.disabled = true;
+  select.append(placeholder);
+  if (chatMode === "local") {
+    for (const route of LOCAL_CHAT_ROUTES) {
+      const option = element("option", "", route.label);
+      option.value = route.value;
+      select.append(option);
+    }
+    const automatic = element("option", "", "Automático — somente modelos locais");
+    automatic.value = "auto";
+    automatic.disabled = chatPriority().length === 0;
+    select.append(automatic);
+  } else if (chatMode === "online") {
+    const ultra = element("option", "", "Nemotron 3 Ultra — API NVIDIA gratuita");
+    ultra.value = "ultra";
+    ultra.disabled = !chatOnlineReady;
+    select.append(ultra);
+  }
+  select.value = [...select.options].some((option) => option.value === previousValue && !option.disabled)
+    ? previousValue : "";
+  renderChatPriority();
+  updateChatControls();
+}
+
+function chooseChatMode(mode) {
+  if (chatInFlight || !["local", "online"].includes(mode) || mode === chatMode) return;
+  chatMode = mode;
+  document.getElementById("chat-model").value = "";
+  document.getElementById("chat-error").hidden = true;
+  renderChatOptions();
+  const select = document.getElementById("chat-model");
+  select.value = [...select.options].find((option) => option.value && !option.disabled)?.value ?? "";
+  updateChatControls();
+}
+
+function updateChatOptions(status, runtimePayload) {
+  LOCAL_CHAT_ROUTES = buildLocalChatRoutes(runtimePayload, status);
+  chatOnlineReady = status?.nvidia_ultra?.configured === true;
+  renderChatOptions();
 }
 
 function appendChatMessage(role, text, label = null) {
@@ -820,13 +878,13 @@ async function submitChat(event) {
   const model = document.getElementById("chat-model").value;
   const error = document.getElementById("chat-error");
   const button = document.getElementById("chat-send");
-  if (!prompt || (!LOCAL_CHAT_ROUTES.some((route) => route.value === model)
-      && !["auto", "ultra"].includes(model))) return;
+  if (!prompt || chatInFlight || !chatSelectionReady()) return;
   if (model === "ultra" && !window.confirm(
     "Esta mensagem será enviada ao endpoint gratuito da NVIDIA para processamento pelo Nemotron 3 Ultra. Deseja continuar?")) return;
 
   error.hidden = true;
-  button.disabled = true;
+  chatInFlight = true;
+  updateChatControls();
   button.textContent = "Processando…";
   try {
     let selectedRoute = LOCAL_CHAT_ROUTES.find((route) => route.value === model);
@@ -858,14 +916,16 @@ async function submitChat(event) {
     error.textContent = inferenceErrorMessage(null);
     error.hidden = false;
   } finally {
-    button.disabled = false;
+    chatInFlight = false;
+    updateChatControls();
     button.textContent = "Enviar";
   }
 }
 
-document.getElementById("chat-model").addEventListener("change", (event) => {
-  updateChatDestination();
-});
+document.getElementById("chat-model").addEventListener("change", updateChatControls);
+for (const mode of ["local", "online"]) {
+  document.getElementById(`chat-mode-${mode}`).addEventListener("click", () => chooseChatMode(mode));
+}
 document.getElementById("chat-form").addEventListener("submit", submitChat);
 document.getElementById("nvidia-api-form").addEventListener("submit", saveNvidiaSettings);
 document.getElementById("nvidia-api-remove").addEventListener("click", removeNvidiaSettings);
