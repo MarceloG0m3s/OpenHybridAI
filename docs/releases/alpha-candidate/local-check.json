@@ -1,0 +1,21 @@
+{
+  "get": {
+    "/health": 200,
+    "/v1/runtimes": 200,
+    "/v1/system": 200,
+    "/v1/resources": 200
+  },
+  "denied": {
+    "/v1/models/analyze": 403,
+    "/v1/models/download": 403,
+    "/v1/nvidia/chat": 403
+  },
+  "runtimes": {
+    "amd": "available",
+    "nvidia": "available"
+  },
+  "confirmed_analysis": 200,
+  "config_preserved": true,
+  "inference_requested": false,
+  "cloud_confirmed": false
+}
