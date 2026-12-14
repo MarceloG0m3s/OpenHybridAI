@@ -4,9 +4,9 @@
 **Target release / Versão-alvo:** `v0.1.0-alpha`  
 **Project stage / Estágio do projeto:** Early development / Desenvolvimento inicial
 
-**Platform requirement (owner-approved, 2026-12-08):** Windows installation and operation are planned requirements alongside Linux/Bazzite. Future implementation must account for platform-specific paths, installation, runtime startup, and hardware discovery. Windows support must be tested and documented before being advertised as supported; GPU compatibility must be assessed per operating system, driver, and runtime. Include Windows readiness in alpha planning; it is not yet validated.
+**Platform requirement (owner-approved, 2026-12-08):** Windows installation and operation are planned requirements alongside Linux/Bazzite. Future implementation must account for platform-specific paths, installation, runtime startup, and hardware discovery. Windows support must be tested and documented before being advertised as supported; GPU compatibility must be assessed per operating system, driver, and runtime. Windows is deferred to the version after the Linux/Bazzite alpha; it is not yet validated.
 
-**Requisito de plataforma (aprovado pelo responsável, 2026-12-08):** Instalação e funcionamento no Windows são requisitos planejados junto ao Linux/Bazzite. As próximas implementações devem considerar caminhos, instalação, inicialização dos runtimes e identificação de hardware específicos de cada sistema. O suporte ao Windows deve ser testado e documentado antes de ser anunciado como disponível; a compatibilidade das GPUs deve ser avaliada por sistema operacional, driver e runtime. Incluir a preparação para Windows no planejamento da alfa; ainda não está validada.
+**Requisito de plataforma (aprovado pelo responsável, 2026-12-08):** Instalação e funcionamento no Windows são requisitos planejados junto ao Linux/Bazzite. As próximas implementações devem considerar caminhos, instalação, inicialização dos runtimes e identificação de hardware específicos de cada sistema. O suporte ao Windows deve ser testado e documentado antes de ser anunciado como disponível; a compatibilidade das GPUs deve ser avaliada por sistema operacional, driver e runtime. Windows fica para a versão seguinte à alfa Linux/Bazzite; ainda não está validado.
 
 **Skills requirement (owner-approved, 2026-12-08):** Plan support for installing and using skills in OpenHybridAI, including Windows and Linux installation compatibility. Supported skill formats, sources, permissions, and integration behavior remain to be specified and validated. This is planned functionality, not currently implemented support.
 
@@ -118,7 +118,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #41 | Open in Conversation with an explicit local/online choice | Merged |
 | #42 | Linux/Bazzite alpha candidate preparation and evidence | Merged; installed UI accepted by owner |
 | #43 | Online and real download recovery acceptance | Online and manual recovery passed; startup correction follows in #44 |
-| #44 | Offline Ollama startup recovery | Implemented; validation in [recovery guide](docs/DOWNLOAD_RECOVERY.md) |
+| #44 | Offline Ollama startup recovery | Merged; isolated recovery and reference startup passed |
+| #45 | Final alpha package and consolidated acceptance | Candidate preparation; physical responsiveness and OS reboot pending |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -511,7 +512,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #41 | Abrir em Conversa com escolha explícita entre local e online | Merged |
 | #42 | Preparação e evidências da candidata alfa Linux/Bazzite | Merged; interface instalada aprovada pelo responsável |
 | #43 | Aceitação online e recuperação de download real | Online e recuperação manual passaram; correção na inicialização segue na #44 |
-| #44 | Recuperação offline na inicialização do Ollama | Implementada; validação no [guia](docs/DOWNLOAD_RECOVERY.md) |
+| #44 | Recuperação offline na inicialização do Ollama | Merged; recuperação isolada e início de referência passaram |
+| #45 | Pacote final e aceitação consolidada da alfa | Preparação da candidata; fluidez física e reboot pendentes |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 

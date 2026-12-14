@@ -110,3 +110,16 @@ Fechar o terminal ou reiniciar o computador pode encerrar a prévia. Inicie seus
 The optional `--upgrade-wheel` check reinstalls the supplied local wheel without network/dependencies between API starts, verifies configuration, SQLite data, assets and a fictitious credential with private permissions, then uninstalls only the disposable package. It validates same-version reinstall, not migration from every historic release.
 
 A opção `--upgrade-wheel` reinstala o pacote local sem rede/dependências entre as inicializações da API, verifica configuração, dados SQLite, arquivos e uma credencial fictícia com permissões privadas e depois remove apenas o pacote descartável. Valida reinstalação da mesma versão, não migração de todas as versões históricas.
+
+
+## Prepared wheel / Wheel preparado
+
+For PR #45 candidate provenance, checksums and pending acceptance, see [final candidate](ALPHA_FINAL_CANDIDATE.md). Until publication there is no public release asset URL. With the candidate wheel and its accompanying `SHA256SUMS` in the same directory, verify `sha256sum -c SHA256SUMS`, then install using the isolated environment described above. Install **that verified wheel**, not an unrelated rebuild. A checksum detects corruption; it does not establish publisher identity. Full OS reboot remains an outstanding acceptance check.
+
+Consulte [candidata final](ALPHA_FINAL_CANDIDATE.md) para origem, hashes e pendências da PR #45. Antes da publicação não há URL pública de artefatos. Com o wheel e seu `SHA256SUMS` na mesma pasta, confira `sha256sum -c SHA256SUMS` e instale **esse arquivo verificado** no ambiente isolado descrito acima. O hash detecta corrupção; não comprova a identidade de quem publicou. O reboot completo ainda é uma verificação pendente.
+
+### Optional download recovery / Recuperação opcional de download
+
+The wheel includes the [offline startup helper](DOWNLOAD_RECOVERY.md), but installing it does not configure service hooks. Follow that guide for a single-owner Linux Ollama store. Use a dedicated persistent environment for the helper. Before uninstalling an environment referenced by `ExecStartPre`, remove only its recovery drop-in and reload user systemd; otherwise runtime startup will fail. Preserve model and quarantine directories.
+
+O wheel contém o [recuperador offline](DOWNLOAD_RECOVERY.md), mas instalá-lo não configura serviços. Siga o guia para um diretório Linux exclusivo de um Ollama. Use ambiente persistente separado para o recuperador. Antes de remover um ambiente referenciado em `ExecStartPre`, remova somente seu drop-in de recuperação e recarregue o systemd do usuário; caso contrário o runtime não iniciará. Preserve modelos e quarentena.
