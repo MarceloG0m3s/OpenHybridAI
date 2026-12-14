@@ -106,9 +106,9 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #29 | Managed runtime residency | Merged; reference reuse, expiry and shutdown validated |
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
 | #31 | Desktop responsiveness validation | Collector implemented; physical Bazzite validation pending |
-| #32 | GUI foundation | Implemented; local models visible; chat visual/responsive acceptance pending |
-| #33 | Hardware dashboard | Implemented; reference-workstation visual acceptance pending |
-| #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; regular-browser acceptance pending |
+| #32 | GUI foundation | Implemented; installed UI accepted in #42; physical responsiveness pending |
+| #33 | Hardware dashboard | Implemented; installed UI accepted in #42 |
+| #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; installed UI accepted in #42 |
 | #35 | Scheduler and runtime manager | Merged |
 | #36 | Curated free local model catalog and confirmed downloads | Merged; physical download acceptance tracked separately |
 | #37 | Memory messages and platform requirements | Merged |
@@ -117,7 +117,7 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #40 | Consented GPU and CPU/RAM catalog estimates | Merged; owner accepted browser presentation; physical validation pending |
 | #41 | Open in Conversation with an explicit local/online choice | Merged |
 | #42 | Linux/Bazzite alpha candidate preparation and evidence | Merged; installed UI accepted by owner |
-| #43 | Online and real download recovery acceptance | Online and manual recovery passed; startup correction follows in #44 |
+| #43 | Online and real download recovery acceptance | Merged; online/manual recovery passed; startup correction merged in #44 |
 | #44 | Offline Ollama startup recovery | Merged; isolated recovery and reference startup passed |
 | #45 | Final alpha package and consolidated acceptance | Candidate preparation; physical responsiveness and OS reboot pending |
 
@@ -500,9 +500,9 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #29 | Residência de runtimes gerenciados | Merge e validação de reutilização, expiração e encerramento na referência |
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
 | #31 | Validação da responsividade do desktop | Coletor implementado; validação física na Bazzite pendente |
-| #32 | Fundação da interface gráfica | Implementada; modelos locais visíveis; aceitação visual/responsiva da conversa pendente |
-| #33 | Dashboard de hardware | Implementado; aceitação visual na estação de referência pendente |
-| #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; aceitação no navegador habitual pendente |
+| #32 | Fundação da interface gráfica | Implementada; interface instalada aprovada na #42; fluidez física pendente |
+| #33 | Dashboard de hardware | Implementado; interface instalada aprovada na #42 |
+| #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; interface instalada aprovada na #42 |
 | #35 | Gerenciador de escalonamento e runtimes | Merged |
 | #36 | Catálogo gratuito de modelos locais e downloads confirmados | Merged; aceitação de download real acompanhada separadamente |
 | #37 | Mensagens de memória e requisitos de plataforma | Merged |
@@ -511,7 +511,7 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #40 | Estimativas GPU e CPU/RAM mediante consentimento | Merged; apresentação aprovada no navegador; validação física pendente |
 | #41 | Abrir em Conversa com escolha explícita entre local e online | Merged |
 | #42 | Preparação e evidências da candidata alfa Linux/Bazzite | Merged; interface instalada aprovada pelo responsável |
-| #43 | Aceitação online e recuperação de download real | Online e recuperação manual passaram; correção na inicialização segue na #44 |
+| #43 | Aceitação online e recuperação de download real | Merged; online/recuperação manual passaram; correção de início integrada na #44 |
 | #44 | Recuperação offline na inicialização do Ollama | Merged; recuperação isolada e início de referência passaram |
 | #45 | Pacote final e aceitação consolidada da alfa | Preparação da candidata; fluidez física e reboot pendentes |
 
@@ -833,6 +833,6 @@ O responsável definiu Linux/Bazzite para a primeira alfa e Windows para a vers�
 
 ## Conversation-first onboarding / Entrada pela conversa — 2026-12-12
 
-Before alpha, the next planned PR should open directly in Conversation, greet the user with “Como posso ajudar?” and offer a clear choice between using a local model and an online model. No prompt may be sent before the destination is selected. Online sending retains explicit per-message confirmation; unavailable local models or an unconfigured online connection must guide users to setup, never silently switch destinations. Implemented in PR #41; browser acceptance remains pending.
+Before alpha, the next planned PR should open directly in Conversation, greet the user with “Como posso ajudar?” and offer a clear choice between using a local model and an online model. No prompt may be sent before the destination is selected. Online sending retains explicit per-message confirmation; unavailable local models or an unconfigured online connection must guide users to setup, never silently switch destinations. Implemented in PR #41; installed candidate UI accepted by the owner in PR #42.
 
-Antes da alfa, a próxima PR deverá abrir diretamente em Conversa, receber a pessoa com “Como posso ajudar?” e oferecer uma escolha clara entre modelo local e online. Nenhuma mensagem será enviada antes da escolha do destino. O envio online mantém confirmação explícita por mensagem; ausência de modelo local ou conexão online não configurada deve orientar para a configuração, sem trocar o destino silenciosamente. Implementado na PR #41; aceitação visual permanece pendente.
+Antes da alfa, a próxima PR deverá abrir diretamente em Conversa, receber a pessoa com “Como posso ajudar?” e oferecer uma escolha clara entre modelo local e online. Nenhuma mensagem será enviada antes da escolha do destino. O envio online mantém confirmação explícita por mensagem; ausência de modelo local ou conexão online não configurada deve orientar para a configuração, sem trocar o destino silenciosamente. Implementado na PR #41; interface da candidata instalada aprovada pelo responsável na PR #42.

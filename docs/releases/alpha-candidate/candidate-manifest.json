@@ -1,0 +1,27 @@
+{
+  "package": "openhybridai",
+  "version": "0.1.0a0",
+  "release_tag_proposed": "v0.1.0-alpha",
+  "published": false,
+  "build_source_commit": "164d725fa9c27eaaf72fff5808d12c7020810b7b",
+  "functional_base_commit": "5d6c31bea8984efbcb7e484dee22bc47bfe43685",
+  "wheel": "openhybridai-0.1.0a0-py3-none-any.whl",
+  "wheel_sha256": "0f00cf6f6ee5e4842d64fac8c98f4bf13d2269b13742d9852c438272eedd9797",
+  "wheel_size": 129570,
+  "packaged_source_files_verified": 37,
+  "build_tools": {
+    "setuptools": "84.2.1",
+    "wheel": "0.48.0",
+    "pip": "26.3"
+  },
+  "validation_python": "3.12.16",
+  "unit_tests": 413,
+  "installed_lifecycle": "passed",
+  "local_checks": "local-check.json",
+  "pending": [
+    "owner-reviewed visible-browser responsiveness",
+    "full Bazzite OS reboot and manual startup",
+    "novice installation unvalidated",
+    "final owner publication approval"
+  ]
+}
