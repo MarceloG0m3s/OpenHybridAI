@@ -117,7 +117,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #40 | Consented GPU and CPU/RAM catalog estimates | Merged; owner accepted browser presentation; physical validation pending |
 | #41 | Open in Conversation with an explicit local/online choice | Merged |
 | #42 | Linux/Bazzite alpha candidate preparation and evidence | Merged; installed UI accepted by owner |
-| #43 | Online and real download recovery acceptance | Online and manual recovery passed; automatic resume limitation remains |
+| #43 | Online and real download recovery acceptance | Online and manual recovery passed; startup correction follows in #44 |
+| #44 | Offline Ollama startup recovery | Implemented; validation in [recovery guide](docs/DOWNLOAD_RECOVERY.md) |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -509,7 +510,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #40 | Estimativas GPU e CPU/RAM mediante consentimento | Merged; apresentação aprovada no navegador; validação física pendente |
 | #41 | Abrir em Conversa com escolha explícita entre local e online | Merged |
 | #42 | Preparação e evidências da candidata alfa Linux/Bazzite | Merged; interface instalada aprovada pelo responsável |
-| #43 | Aceitação online e recuperação de download real | Online e recuperação manual passaram; limitação de retomada automática permanece |
+| #43 | Aceitação online e recuperação de download real | Online e recuperação manual passaram; correção na inicialização segue na #44 |
+| #44 | Recuperação offline na inicialização do Ollama | Implementada; validação no [guia](docs/DOWNLOAD_RECOVERY.md) |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 

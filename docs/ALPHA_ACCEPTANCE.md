@@ -57,3 +57,10 @@ Consulte as [evidências reais](ALPHA_ONLINE_DOWNLOAD_VALIDATION.md). O respons�
 Final PR #43 outcome: fresh download completed after scoped manual recovery, configuration authorization persisted and existing models were preserved. Remaining release decision: accept/document the Ollama resume limitation or fix it before publishing; approve final artifacts and release. A successful HTTP response is not a billing audit.
 
 Resultado final da PR #43: novo download concluído após recuperação manual delimitada, autorização persistida e modelos existentes preservados. Decisão restante: aceitar/documentar a limitação de retomada do Ollama ou corrigi-la antes de publicar; aprovar artefatos finais e release. Resposta HTTP bem-sucedida não equivale a auditoria de cobrança.
+
+
+## Startup recovery update / Atualização da recuperação
+
+PR #44 adds opt-in offline Ollama startup recovery. Invalid partial groups are quarantined before startup, enabling a fresh confirmed download; this is not automatic byte-level resume. See [recovery documentation](DOWNLOAD_RECOVERY.md). Release still requires final artifact review and owner approval.
+
+A PR #44 adiciona recuperação offline opcional na inicialização do Ollama. Grupos parciais inválidos vão para quarentena antes do início, permitindo um novo download confirmado; isso não é retomada automática dos bytes anteriores. Consulte a documentação vinculada. A release ainda exige revisão dos artefatos finais e aprovação do responsável.
