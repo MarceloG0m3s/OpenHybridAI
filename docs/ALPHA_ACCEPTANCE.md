@@ -8,11 +8,11 @@ Escopo decidido em 11/12/2026: primeira alfa Linux/Bazzite; Windows na versão s
 |---|---|
 | Pacote instalado | PR #39: teste reproduzível de CLI, assets, API, reinício e remoção com dados preservados; CI Ubuntu 3.11–3.13 adicionado |
 | Referência local | PR #42: candidata instalada respondeu com Qwen AMD/NVIDIA e Bolt AMD; ver relatório Bazzite. Qualidade e fluidez visual não medidas |
-| GUI | Usuário aceitou diagnósticos da PR #38; repetir fluxo crítico na candidata instalada |
+| GUI | Responsável aprovou a interface da candidata instalada antes do merge da PR #42 |
 | Instalação Bazzite | PR #42: Python 3.12 isolado, wheel instalado, reinício, reinstalação e remoção preservando dados/chave fictícios passaram. Instalação por iniciante e reboot do SO pendentes |
-| Catálogo e download | Validar confirmação, progresso, falha e autorização somente após sucesso; não inferir sucesso real apenas dos testes simulados |
+| Catálogo e download | PR #43: falha sem autorização e download final completo/autorizado verificados. Recuperação manual exigiu isolar parciais inválidos do Ollama; retomada automática falhou |
 | Análise autorizada do setup | PR #40 integrada e apresentação aprovada; análise real com/sem consentimento verificada na PR #42; validação física ampla pendente: consentimento para leitura, lista única GPU e CPU/RAM, modo de execução e desempenho estimado explícitos |
-| NVIDIA API | Revalidar consentimento por mensagem, chave protegida, erros de autenticação e política de custo zero; chamada real só com autorização e condição gratuita confirmada |
+| NVIDIA API | Chamada curta autorizada retornou HTTP 200; endpoint gratuito de prototipagem confirmado na fonte NVIDIA em 13/12/2026. Não garante preços futuros; erros de autenticação permanecem testados por simulação |
 | Persistência/recuperação | Revalidar configuração, chave e estado após reinício da candidata; tratar serviço parado e volume indisponível sem perda de dados |
 | Proteção do desktop | Testes de bloqueio simulados e ensaio físico limitado conforme funcionalidades incluídas; não prometer fluidez ou suporte universal |
 | Release | Matriz SO/driver/GPU/runtime, limitações e notas da versão; aprovação do responsável antes de publicar tag/artefatos |
@@ -44,6 +44,16 @@ The catalog extension must specify informed local setup-read consent; separate d
 
 ## PR #42 — evidence and release gate / evidências e condição de publicação
 
-See [Bazzite evidence](ALPHA_BAZZITE_VALIDATION.md) and [draft release notes](releases/v0.1.0-alpha-draft.md). The installed candidate passed local inference, restart/reinstall/uninstall preservation and runtime stop/recovery tests on Bazzite. Denied cloud/download consent was checked without external calls. Remaining gates: user acceptance of the installed candidate, current online/free-account validation, real download recovery and final supported-environment/limitations acceptance. No release/tag has been published by this preparation.
+See [Bazzite evidence](ALPHA_BAZZITE_VALIDATION.md) and [draft release notes](releases/v0.1.0-alpha-draft.md). The installed candidate passed local inference, restart/reinstall/uninstall preservation and runtime stop/recovery tests on Bazzite. Denied cloud/download consent was checked without external calls. At PR #42, remaining gates were installed UI acceptance, online validation and real download recovery; see the PR #43 update below for results and the remaining limitation acceptance. No release/tag has been published by this preparation.
 
-Consulte as [evidências Bazzite](ALPHA_BAZZITE_VALIDATION.md) e as [notas em rascunho](releases/v0.1.0-alpha-draft.md). A candidata instalada passou em inferência local, preservação no reinício/reinstalação/remoção e recuperação de runtime. A recusa de consentimento online/download foi conferida sem chamadas externas. Restam aceitação pelo usuário da candidata instalada, validação online/condições gratuitas atuais, recuperação de download real e aprovação final do ambiente suportado/limitações. Esta preparação não publicou release nem tag.
+Consulte as [evidências Bazzite](ALPHA_BAZZITE_VALIDATION.md) e as [notas em rascunho](releases/v0.1.0-alpha-draft.md). A candidata instalada passou em inferência local, preservação no reinício/reinstalação/remoção e recuperação de runtime. A recusa de consentimento online/download foi conferida sem chamadas externas. Na PR #42, restavam aceitação visual, validação online e recuperação real; veja a atualização da PR #43 abaixo para os resultados e a aceitação de limitações ainda necessária. Esta preparação não publicou release nem tag.
+
+## PR #43 — online and recovery / online e recuperação
+
+See [live test evidence](ALPHA_ONLINE_DOWNLOAD_VALIDATION.md). Owner accepted the installed UI. Confirmed NVIDIA test passed. Real download interruption correctly failed without authorizing the model, but retry encountered Ollama EOF with empty partial metadata. Recovery requires scoped operator intervention, not generic deletion. Release acceptance must explicitly acknowledge this limitation; no claim of automatic resume is supported. No release/tag was published by this validation.
+
+Consulte as [evidências reais](ALPHA_ONLINE_DOWNLOAD_VALIDATION.md). O responsável aprovou a interface instalada. O teste NVIDIA autorizado passou. A interrupção real do download gerou falha sem autorizar o modelo, mas a nova tentativa encontrou EOF no Ollama com metadados parciais vazios. A recuperação exige intervenção delimitada, não exclusão genérica. A aceitação da release precisa reconhecer essa limitação; não há evidência para prometer retomada automática. Esta validação não publicou release nem tag.
+
+Final PR #43 outcome: fresh download completed after scoped manual recovery, configuration authorization persisted and existing models were preserved. Remaining release decision: accept/document the Ollama resume limitation or fix it before publishing; approve final artifacts and release. A successful HTTP response is not a billing audit.
+
+Resultado final da PR #43: novo download concluído após recuperação manual delimitada, autorização persistida e modelos existentes preservados. Decisão restante: aceitar/documentar a limitação de retomada do Ollama ou corrigi-la antes de publicar; aprovar artefatos finais e release. Resposta HTTP bem-sucedida não equivale a auditoria de cobrança.
