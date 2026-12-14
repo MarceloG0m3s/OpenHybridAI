@@ -114,9 +114,9 @@ A opção `--upgrade-wheel` reinstala o pacote local sem rede/dependências entr
 
 ## Prepared wheel / Wheel preparado
 
-For PR #45 candidate provenance, checksums and pending acceptance, see [final candidate](ALPHA_FINAL_CANDIDATE.md). Until publication there is no public release asset URL. With the candidate wheel and its accompanying `SHA256SUMS` in the same directory, verify `sha256sum -c SHA256SUMS`, then install using the isolated environment described above. Install **that verified wheel**, not an unrelated rebuild. A checksum detects corruption; it does not establish publisher identity. Full OS reboot remains an outstanding acceptance check.
+For PR #45 candidate provenance, checksums and pending acceptance, see [final candidate](ALPHA_FINAL_CANDIDATE.md). Until publication there is no public release asset URL. With the candidate wheel, `candidate-manifest.json`, `local-check.json` and `SHA256SUMS` in the same directory, run `sha256sum -c SHA256SUMS` from that directory, then install using the isolated environment described above. Install **that verified wheel**, not an unrelated rebuild. A checksum detects corruption; it does not establish publisher identity. Full OS reboot remains an outstanding acceptance check.
 
-Consulte [candidata final](ALPHA_FINAL_CANDIDATE.md) para origem, hashes e pendências da PR #45. Antes da publicação não há URL pública de artefatos. Com o wheel e seu `SHA256SUMS` na mesma pasta, confira `sha256sum -c SHA256SUMS` e instale **esse arquivo verificado** no ambiente isolado descrito acima. O hash detecta corrupção; não comprova a identidade de quem publicou. O reboot completo ainda é uma verificação pendente.
+Consulte [candidata final](ALPHA_FINAL_CANDIDATE.md) para origem, hashes e pendências da PR #45. Antes da publicação não há URL pública de artefatos. Com o wheel, `candidate-manifest.json`, `local-check.json` e `SHA256SUMS` na mesma pasta, execute `sha256sum -c SHA256SUMS` dentro dessa pasta e instale **esse arquivo verificado** no ambiente isolado descrito acima. O hash detecta corrupção; não comprova a identidade de quem publicou. O reboot completo ainda é uma verificação pendente.
 
 ### Optional download recovery / Recuperação opcional de download
 
