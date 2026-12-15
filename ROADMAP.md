@@ -105,8 +105,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #28 | Mixed engine concurrency | Merged; reference foreground validation completed |
 | #29 | Managed runtime residency | Merged; reference reuse, expiry and shutdown validated |
 | #30 | Intelligent runtime routing | Experimental implementation; physical validation pending |
-| #31 | Desktop responsiveness validation | Collector implemented; physical Bazzite validation pending |
-| #32 | GUI foundation | Implemented; installed UI accepted in #42; physical responsiveness pending |
+| #31 | Desktop responsiveness | Reference run reviewed in #46 |
+| #32 | GUI foundation | Installed UI accepted in #42 |
 | #33 | Hardware dashboard | Implemented; installed UI accepted in #42 |
 | #34 | AI chat interface: local Nemotron Bolt + NVIDIA Nemotron Ultra API | Local inference and live NVIDIA endpoint validated; installed UI accepted in #42 |
 | #35 | Scheduler and runtime manager | Merged |
@@ -119,7 +119,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #42 | Linux/Bazzite alpha candidate preparation and evidence | Merged; installed UI accepted by owner |
 | #43 | Online and real download recovery acceptance | Merged; online/manual recovery passed; startup correction merged in #44 |
 | #44 | Offline Ollama startup recovery | Merged; isolated recovery and reference startup passed |
-| #45 | Final alpha package and consolidated acceptance | Candidate preparation; physical responsiveness and OS reboot pending |
+| #45 | Final alpha package | Merged |
+| #46 | [Browser timing and manual restart](docs/ALPHA_REBOOT.md) | Verified on Bazzite, publication pending |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -499,8 +500,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #28 | Concorrência multimotor | Merge e validação de referência foreground concluídos |
 | #29 | Residência de runtimes gerenciados | Merge e validação de reutilização, expiração e encerramento na referência |
 | #30 | Roteamento inteligente | Implementação experimental; validação física pendente |
-| #31 | Validação da responsividade do desktop | Coletor implementado; validação física na Bazzite pendente |
-| #32 | Fundação da interface gráfica | Implementada; interface instalada aprovada na #42; fluidez física pendente |
+| #31 | Fluidez do desktop | Ensaio de referência revisado na #46 |
+| #32 | Fundação da interface | Interface instalada aprovada na #42 |
 | #33 | Dashboard de hardware | Implementado; interface instalada aprovada na #42 |
 | #34 | Interface de chat: Nemotron Bolt local + API NVIDIA Nemotron Ultra | Inferência local e endpoint NVIDIA ao vivo validados; interface instalada aprovada na #42 |
 | #35 | Gerenciador de escalonamento e runtimes | Merged |
@@ -513,7 +514,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #42 | Preparação e evidências da candidata alfa Linux/Bazzite | Merged; interface instalada aprovada pelo responsável |
 | #43 | Aceitação online e recuperação de download real | Merged; online/recuperação manual passaram; correção de início integrada na #44 |
 | #44 | Recuperação offline na inicialização do Ollama | Merged; recuperação isolada e início de referência passaram |
-| #45 | Pacote final e aceitação consolidada da alfa | Preparação da candidata; fluidez física e reboot pendentes |
+| #45 | Pacote final da alfa | Integrada |
+| #46 | [Fluidez e abertura manual após reinício](docs/ALPHA_REBOOT.md) | Verificadas no Bazzite, publicação pendente |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 
