@@ -123,3 +123,19 @@ Consulte [candidata final](ALPHA_FINAL_CANDIDATE.md) para origem, hashes e pend�
 The wheel includes the [offline startup helper](DOWNLOAD_RECOVERY.md), but installing it does not configure service hooks. Follow that guide for a single-owner Linux Ollama store. Use a dedicated persistent environment for the helper. Before uninstalling an environment referenced by `ExecStartPre`, remove only its recovery drop-in and reload user systemd; otherwise runtime startup will fail. Preserve model and quarantine directories.
 
 O wheel contém o [recuperador offline](DOWNLOAD_RECOVERY.md), mas instalá-lo não configura serviços. Siga o guia para um diretório Linux exclusivo de um Ollama. Use ambiente persistente separado para o recuperador. Antes de remover um ambiente referenciado em `ExecStartPre`, remova somente seu drop-in de recuperação e recarregue o systemd do usuário; caso contrário o runtime não iniciará. Preserve modelos e quarentena.
+
+## Instalador Linux por usuário / Per-user Linux installer
+
+Para a alfa publicada, baixe o arquivo scripts/install-linux.sh desta revisão e execute `bash scripts/install-linux.sh` na raiz do projeto. O script procura o wheel ao lado dele ou baixa do GitHub e verifica o SHA-256. A versão empacotada Instalar-OpenHybridAI.sh já inclui o wheel e funciona offline com Python 3.11–3.13, venv e pip. Execute sem sudo. Procure OpenHybridAI no menu. O atalho inicia a API local na primeira porta disponível entre 8765 e 8775, reaproveita a sessão e abre a conversa. Fechar a aba mantém a API até o encerramento do processo ou da sessão. Sem início automático no login.
+
+O atalho carrega o arquivo de shell confiável ~/.config/openhybridai/storage.env se existir. Com Zenity, oferece iniciar serviços AMD/NVIDIA da instalação de referência quando detectados e indisponíveis. Em outras instalações, inicie o Ollama separadamente. Modelos, drivers e chaves não estão incluídos. Para remover, encerre o processo launcher.py desta instalação e remova apenas o atalho openhybridai.desktop em ~/.local/share/applications (ou XDG_DATA_HOME/applications) e a pasta ~/.local/share/openhybridai/linux-alpha. Preserve os demais diretórios.
+
+Run `bash scripts/install-linux.sh` from this checkout without sudo. It verifies the pinned alpha wheel from the script directory or GitHub. The self-contained variant includes the wheel. Both require Python 3.11–3.13 with venv and pip. The menu entry starts or reuses a loopback session on ports 8765–8775 and opens chat. Closing a tab leaves the API running. No login autostart. Only use a trusted storage.env as it runs as shell code. Zenity can offer to start existing reference Quadlets. Other Ollama setups, drivers, credentials and model downloads remain separate. To uninstall, stop this launcher.py process and remove only the desktop entry and linux-alpha directory listed above.
+
+Build offline installer / Gerar instalador offline:
+
+```bash
+scripts/bundle-linux.sh dist/openhybridai-0.1.0a0-py3-none-any.whl > Instalar-OpenHybridAI.sh
+```
+
+Use the exact published wheel / Use o wheel exato da release.
