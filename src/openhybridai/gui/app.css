@@ -177,6 +177,7 @@ section[hidden] { display: none; }
 .priority-controls button { padding: .25rem .55rem; font-size: .9rem; }
 .integration-panel { display: grid; gap: .85rem; }
 .integration-panel > .muted { max-width: 48rem; }
+.integration-form[hidden] { display: none; }
 .integration-form { display: grid; gap: .6rem; max-width: 42rem; }
 .integration-form label { font-weight: 650; }
 .integration-form input { width: 100%; min-height: 2.8rem; padding: .65rem .75rem; border: 1px solid #30414b; border-radius: .65rem; color: #e6edf2; background: #111c24; font: inherit; }

@@ -1,4 +1,4 @@
-"""Read-only Linux workstation discovery."""
+"""Read-only workstation discovery."""
 
 import os
 import platform
@@ -8,6 +8,25 @@ import subprocess
 from pathlib import Path
 
 from .models import GPUInfo, SystemInfo
+
+WINDOWS = os.name == "nt"
+
+
+def windows_memory():
+    """Return physical total and available bytes, or unknown on API failure."""
+    import ctypes
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32),
+                    ("total", ctypes.c_uint64), ("available", ctypes.c_uint64),
+                    ("remaining", ctypes.c_uint64 * 5)]
+
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(status)
+    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return status.total, status.available
+    return None, None
+
 
 _VENDOR_NAMES = {"0x1002": "AMD", "0x10de": "NVIDIA", "0x8086": "Intel"}
 
@@ -99,15 +118,15 @@ def _discover_gpus(
 
 def discover_system() -> SystemInfo:
     """Return a read-only snapshot of the current workstation."""
-    tool_names = ("lspci", "nvidia-smi", "rocminfo", "rocm-smi", "ollama")
+    tool_names = ("ollama",) if WINDOWS else ("lspci", "nvidia-smi", "rocminfo", "rocm-smi", "ollama")
     tools = {name: shutil.which(name) for name in tool_names}
     return SystemInfo(
         operating_system=platform.system(),
         os_release=platform.release(),
         architecture=platform.machine(),
-        cpu_model=_cpu_model(),
+        cpu_model=(platform.processor() or "Unknown") if WINDOWS else _cpu_model(),
         logical_cores=os.cpu_count() or 1,
-        memory_total_bytes=_memory_total_bytes(),
-        gpus=_discover_gpus(lspci_binary=tools["lspci"]),
+        memory_total_bytes=windows_memory()[0] if WINDOWS else _memory_total_bytes(),
+        gpus=[] if WINDOWS else _discover_gpus(lspci_binary=tools["lspci"]),
         tools=tools,
     )

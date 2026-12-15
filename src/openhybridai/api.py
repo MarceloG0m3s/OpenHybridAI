@@ -1,6 +1,7 @@
 """Loopback-only HTTP API for local diagnostics and inference."""
 
 import json
+import os
 import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -233,7 +234,10 @@ def make_server(port=8765):
                     },
                 })
             elif route == "/v1/settings/nvidia":
-                self._send_json(200, {"configured": nvidia_api_configured()})
+                settings = {"configured": nvidia_api_configured()}
+                if os.name == "nt":
+                    settings["environment_only"] = True
+                self._send_json(200, settings)
             elif route == "/v1/runtimes/ollama" or route.startswith("/v1/runtimes/ollama/"):
                 name = None if route == "/v1/runtimes/ollama" else route.removeprefix("/v1/runtimes/ollama/")
                 try:

@@ -4,17 +4,9 @@
 
 ## Próximos passos / Next steps
 
-**#47 · Instalador Linux.** Validar o atalho no menu real do Bazzite. Abrir duas vezes deve levar à conversa usando uma única API e preservar configurações e modelos. Conferir também a abertura com Ollama parado. O instalador ainda não faz parte dos anexos da alfa.
+**#49 · [Windows experimental](docs/WINDOWS.md).** Instalar por usuário, abrir pelo menu Iniciar e testar a conversa local. As PRs #47 e #48 foram integradas. A validação com Ollama real no Windows continua pendente.
 
-**#48 · Primeira configuração opcional.** Ajudar quem instala do zero a obter a primeira resposta local. Detectar o Ollama local, explicar como instalar ou iniciar se necessário e reconhecer modelos existentes. Se não houver modelo autorizado, oferecer o catálogo. Analisar o hardware, baixar um modelo e enviar a primeira mensagem exigem decisões separadas. Sem envio automático à nuvem.
-
-**Critério de conclusão.** Em um perfil novo no Bazzite, chegar do atalho à primeira resposta e reabrir o aplicativo com a dispensa das boas-vindas preservada e uma nova escolha de destino. Testar também a recusa do download e a instalação com modelos existentes. Windows continua previsto para a versão seguinte.
-
-**#47 · Linux installer.** Verify the real Bazzite menu shortcut. Opening it twice should reach chat using one API instance and preserve settings and models. Check startup with Ollama stopped. The installer is not yet attached to the alpha release.
-
-**#48 · Optional first-run setup.** Guide a new user to a first local response. Detect local Ollama, explain how to install or start it when needed, and recognize existing models. Offer the catalog if no model is authorized. Keep hardware analysis, download and first message separate user decisions. Never switch to cloud automatically.
-
-**Acceptance.** On a fresh Bazzite profile, reach a first response from the shortcut and remember the skipped welcome panel on reopening, with a fresh destination choice. Also test declining a download and installing with existing models. Windows remains planned for the following version.
+**#49 · [Experimental Windows](docs/WINDOWS.md).** Per-user installation, Start menu launch and local chat. PRs #47 and #48 merged. Real Windows Ollama validation remains pending.
 
 **Platform requirement (owner-approved, 2026-12-08):** Windows installation and operation are planned requirements alongside Linux/Bazzite. Future implementation must account for platform-specific paths, installation, runtime startup, and hardware discovery. Windows support must be tested and documented before being advertised as supported; GPU compatibility must be assessed per operating system, driver, and runtime. Windows is deferred to the version after the Linux/Bazzite alpha; it is not yet validated.
 
@@ -134,7 +126,8 @@ Experimental intelligent routing (PR #30): send `auto_route: true` and `intellig
 | #45 | Final alpha package | Merged |
 | #46 | [Browser timing and manual restart](docs/ALPHA_REBOOT.md) | Verified on Bazzite, alpha published |
 | #47 | Linux installer and menu shortcut | Isolated checks passed, desktop validation pending |
-| #48 | First-run setup | Optional welcome and send-time picker implemented, browser acceptance pending |
+| #48 | First-run setup | Merged, browser accepted |
+| #49 | Windows local installation | Experimental, physical validation pending |
 
 The GUI foundation is advanced from the original Phase 08 sequence; it exposes only implemented capabilities, preserving the API security boundary. On the Bazzite reference workstation, Nemotron 3.5 Bolt E4B Q4 was installed in the AMD Ollama store, allow-listed, and returned a successful response through `POST /v1/inference`; Ollama reported 100% GPU placement with an 8,192-token context. PR #34 also validated the NVIDIA API integration. PR #36 adds a curated no-cost local catalog with explicit downloads and conservative GPU-memory estimates; physical GPU compatibility remains a later validation phase. React + TypeScript remains a later migration. Agents, multimodal and remote access remain future work.
 
@@ -531,7 +524,8 @@ Roteamento inteligente experimental (PR #30): envie `auto_route: true` e `intell
 | #45 | Pacote final da alfa | Integrada |
 | #46 | [Fluidez e abertura manual após reinício](docs/ALPHA_REBOOT.md) | Verificadas no Bazzite, alfa publicada |
 | #47 | Instalador Linux e atalho no menu | Testes isolados passaram, validação no desktop pendente |
-| #48 | Assistente de primeira configuração | Boas-vindas opcionais e escolha ao enviar implementadas, teste visual pendente |
+| #48 | Assistente de primeira configuração | Integrada, navegador aprovado |
+| #49 | Instalação local Windows | Experimental, validação física pendente |
 
 A fundação da GUI é antecipada em relação à sequência original da Fase 08; apresenta capacidades implementadas, preservando a segurança da API. Na estação Bazzite de referência, o Nemotron 3.5 Bolt E4B Q4 foi instalado no armazenamento Ollama AMD, autorizado e respondeu com sucesso via `POST /v1/inference`; o Ollama reportou uso de 100% da GPU com contexto de 8.192 tokens. A PR #34 também validou a integração da API NVIDIA. A PR #36 adiciona um catálogo gratuito curado, downloads explícitos e estimativas conservadoras de VRAM; a compatibilidade física das GPUs fica para uma fase posterior. React + TypeScript continua como migração posterior. Agentes, multimodal e acesso remoto permanecem futuros.
 

@@ -46,3 +46,26 @@ jobs:
           .venv-package/bin/python -m pip install --no-deps dist/*.whl
       - name: Check installed CLI, assets, reinstall, restart and uninstall
         run: .venv-package/bin/python -I scripts/check_installed.py --upgrade-wheel dist/openhybridai-0.1.0a0-py3-none-any.whl
+
+  windows-local:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install and verify Start menu shortcut
+        shell: pwsh
+        run: |
+          ./scripts/install-windows.ps1
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'OpenHybridAI.lnk'
+          if (!(Test-Path $link)) { throw 'Missing shortcut' }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          & $shortcut.TargetPath -I scripts/check_windows.py
+      - name: Local runtime and Windows boundaries
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_windows_compat tests.test_runtime

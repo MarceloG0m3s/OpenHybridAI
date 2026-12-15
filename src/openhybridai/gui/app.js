@@ -720,6 +720,15 @@ function updateNvidiaSettings(status) {
   const badge = document.getElementById("nvidia-api-status");
   const message = document.getElementById("nvidia-api-message");
   const remove = document.getElementById("nvidia-api-remove");
+  const environmentOnly = status?.environment_only === true;
+  document.getElementById("nvidia-api-form").hidden = environmentOnly || !status;
+  document.getElementById("nvidia-description").hidden = environmentOnly || !status;
+  if (environmentOnly) {
+    badge.textContent = configured ? "Configurada" : "Não configurada";
+    badge.dataset.state = configured ? "available" : "unknown";
+    message.textContent = "No Windows, a chave opcional vem da variável NVIDIA_API_KEY ao iniciar o aplicativo. Cada envio online exige confirmação.";
+    return;
+  }
   badge.textContent = configured ? "Chave salva" : "Não configurada";
   badge.dataset.state = configured ? "available" : "unknown";
   remove.hidden = !configured;

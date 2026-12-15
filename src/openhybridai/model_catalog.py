@@ -109,18 +109,20 @@ def persist_authorized_model(paths, config, runtime, alias):
 
     descriptor, temporary = tempfile.mkstemp(prefix=".config-", dir=paths.config_dir)
     try:
-        os.fchmod(descriptor, original_mode)
+        if os.name != "nt":
+            os.fchmod(descriptor, original_mode)
         with os.fdopen(descriptor, "w", encoding="utf-8") as destination:
             json.dump(raw, destination, ensure_ascii=False, indent=2)
             destination.write("\n")
             destination.flush()
             os.fsync(destination.fileno())
         os.replace(temporary, config_path)
-        directory = os.open(paths.config_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        if os.name != "nt":
+            directory = os.open(paths.config_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     except BaseException:
         try:
             os.close(descriptor)
