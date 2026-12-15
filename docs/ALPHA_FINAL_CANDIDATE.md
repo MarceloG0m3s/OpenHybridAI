@@ -20,8 +20,8 @@ A matriz registra a estação observada, não uma lista de hardware universalmen
 ### Condições para publicar
 
 - Revisar os hashes e resultados do pacote abaixo, integrar a PR e conferir o código empacotado contra o commit escolhido para tag.
-- Medição física da fluidez **adiada pelo responsável** nesta sessão; coletor não executado.
-- Reboot completo do Bazzite **não executado**; precisa de sessão coordenada. Usar a abertura manual documentada, sem presumir autostart.
+- [Fluidez e reboot](ALPHA_REBOOT.md) verificados na #46. O manifesto preserva as pendências históricas da construção da #45.
+
 - Instalação por iniciante e outras máquinas não foram validadas.
 - Publicação requer decisão explícita sobre essas pendências e aprovação final. Não há tag/release gerada aqui.
 
@@ -29,7 +29,7 @@ A matriz registra a estação observada, não uma lista de hardware universalmen
 
 PR #45 preparation on 2026-12-14, **unreleased**. Functional base is merged PR #44 at the commit above; this PR changes documentation/validation only. The artifact manifest records the exact build commit. Reference: Bazzite 45.20261207 x86_64, kernel 7.3.6-ogc4.1.fc45.x86_64, GNOME 51.1, isolated CPython 3.12.16; NVIDIA RTX 2060 6 GiB driver 620.85.02 at PCI 2b:00.0; AMD Navi21 PCI ID 1002:73bf/amdgpu at 06:00.0 (owner identifies RX6800); separate Ollama 0.40.19 services. PCI family naming alone does not identify an exact AMD retail model. No universal compatibility or driver regression claim.
 
-Before publication: review artifact hashes/tests, merge PR and compare packaged source to tag candidate. Physical responsiveness was explicitly deferred by the owner; collector not run. Full OS reboot not performed; arrange manual-start acceptance separately. Novice installation/other machines unvalidated. Explicit acceptance of remaining limits and release approval are required; no tag/release created.
+[Browser timing and manual startup after reboot](ALPHA_REBOOT.md) were verified in #46. The manifest preserves the original #45 build status. Novice installation and other machines remain unvalidated. Compare packaged inputs before tagging and obtain owner approval.
 
 
 ## Artifact and verification / Artefato e verificações
