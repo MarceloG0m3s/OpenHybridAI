@@ -68,4 +68,4 @@ jobs:
       - name: Local runtime and Windows boundaries
         env:
           PYTHONPATH: src
-        run: python -m unittest tests.test_windows_compat tests.test_runtime
+        run: python -m unittest tests.test_windows_compat tests.test_runtime tests.test_windows_probe
