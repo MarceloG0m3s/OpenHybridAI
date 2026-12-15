@@ -220,3 +220,10 @@ section[hidden] { display: none; }
 .chat-mode-options button:hover:not(:disabled) { background: #1b363c; }
 .chat-mode-picker > p { margin: 1rem 0 .5rem; }
 .action-link[hidden] { display: none; }
+
+#first-setup { margin-bottom: 1rem; }
+.setup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+#skip-setup { margin-inline-start: auto; }
+#chat-picker { margin-bottom: 1rem; }
+#cancel-picker { margin-top: .75rem; }
+#compose-help { margin: 0 0 1rem; }

@@ -84,34 +84,46 @@
     <section id="chat" aria-labelledby="chat-title">
       <p class="eyebrow">FALE COM A IA</p>
       <h2 id="chat-title">Como posso ajudar?</h2>
-      <p class="muted">Escreva sua mensagem e escolha onde quer usar a IA.</p>
-      <fieldset class="chat-mode-picker">
-        <legend>Onde a IA vai responder?</legend>
-        <div class="chat-mode-options">
-          <button id="chat-mode-local" type="button" aria-pressed="false" aria-describedby="chat-mode-help"><strong>Neste computador</strong><span>Usa um modelo local. Sua mensagem fica aqui.</span></button>
-          <button id="chat-mode-online" type="button" aria-pressed="false" aria-describedby="chat-mode-help"><strong>Online</strong><span>Usa a NVIDIA pela internet, com sua confirmação.</span></button>
+      <aside id="first-setup" class="panel" hidden aria-labelledby="setup-title">
+        <h3 id="setup-title">Boas-vindas ao OpenHybridAI</h3>
+        <p id="setup-guide" class="muted"></p>
+        <div class="setup-actions">
+          <a href="#models" class="action-link">Ver modelos locais</a>
+          <a href="#integrations">Conectar NVIDIA online</a>
+          <button type="button" id="skip-setup">Pular configuração</button>
         </div>
-        <p id="chat-mode-help" class="muted" role="status">Escolha onde a IA vai responder. Nada será enviado automaticamente.</p>
-        <a id="chat-setup" class="action-link" href="#models" hidden>Ver modelos locais</a>
-      </fieldset>
+      </aside>
       <article class="panel chat-panel">
-        <label for="chat-model">Modelo</label>
-        <select id="chat-model" disabled>
-          <option value="" disabled selected>Consultando modelos instalados…</option>
-        </select>
-        <p id="chat-destination" class="muted" aria-live="polite">Consultando as opções…</p>
-        <fieldset id="chat-priority" class="chat-priority" hidden>
-          <legend>Prioridade do modo automático</legend>
-          <p class="muted">A primeira opção local disponível será usada. A API NVIDIA não participa do automático.</p>
-          <ol id="chat-priority-list"></ol>
-        </fieldset>
+        <div id="chat-picker" hidden>
+          <fieldset class="chat-mode-picker">
+            <legend>Onde a IA vai responder?</legend>
+            <div class="chat-mode-options">
+              <button id="chat-mode-local" type="button" aria-pressed="false" aria-describedby="chat-mode-help"><strong>Neste computador</strong><span>Usa um modelo local. Sua mensagem fica aqui.</span></button>
+              <button id="chat-mode-online" type="button" aria-pressed="false" aria-describedby="chat-mode-help"><strong>Online</strong><span>Usa a NVIDIA pela internet, com sua confirmação.</span></button>
+            </div>
+            <p id="chat-mode-help" class="muted" role="status">Escolha onde a IA vai responder. Nada será enviado automaticamente.</p>
+            <a id="chat-setup" class="action-link" href="#models" hidden>Ver modelos locais</a>
+          </fieldset>
+          <label for="chat-model">Modelo</label>
+          <select id="chat-model" disabled>
+            <option value="" disabled selected>Consultando modelos instalados…</option>
+          </select>
+          <p id="chat-destination" class="muted" aria-live="polite">Consultando as opções…</p>
+          <fieldset id="chat-priority" class="chat-priority" hidden>
+            <legend>Prioridade do modo automático</legend>
+            <p class="muted">A primeira opção local disponível será usada. A API NVIDIA não participa do automático.</p>
+            <ol id="chat-priority-list"></ol>
+          </fieldset>
+          <button type="button" id="cancel-picker">Voltar à mensagem</button>
+        </div>
         <form id="chat-form">
+          <p id="compose-help" class="muted">Escreva primeiro. Ao clicar em Enviar, você escolhe o modelo antes de confirmar.</p>
           <label for="chat-prompt">Mensagem</label>
           <textarea id="chat-prompt" rows="5" maxlength="65536" required
             placeholder="Ex.: Explique energia solar de um jeito simples."></textarea>
           <div class="chat-actions">
             <p class="muted">Cada mensagem é enviada separadamente: a IA não recebe as anteriores. Ao recarregar a página, a conversa é apagada.</p>
-            <button id="chat-send" type="submit" disabled>Enviar</button>
+            <button id="chat-send" type="submit">Enviar</button>
           </div>
         </form>
         <p id="chat-error" class="chat-error" role="alert" hidden></p>

@@ -13,6 +13,27 @@ const MAX_MODEL_DOWNLOAD_POLLS = 900;
 const MODEL_DOWNLOAD_POLL_MS = 1000;
 let LOCAL_CHAT_ROUTES = [];
 let chatMode = null;
+const SKIP_SETUP_KEY = "openhybridai.setup.skipped";
+let setupSkipped = false;
+try { setupSkipped = window.localStorage.getItem(SKIP_SETUP_KEY) === "yes"; }
+catch { /* Storage may be unavailable in private browsing. */ }
+
+function skipSetup() {
+  setupSkipped = true;
+  try { window.localStorage.setItem(SKIP_SETUP_KEY, "yes"); } catch { /* Session only. */ }
+  document.getElementById("first-setup").hidden = true;
+  document.getElementById("chat-prompt").focus?.();
+}
+
+function cancelPicker() {
+  if (chatInFlight) return;
+  chatMode = null;
+  document.getElementById("chat-picker").hidden = true;
+  document.getElementById("chat-model").value = "";
+  document.getElementById("chat-error").hidden = true;
+  renderChatOptions();
+  document.getElementById("chat-prompt").focus?.();
+}
 let chatOnlineReady = false;
 let chatInFlight = false;
 let modelAnalysisController = null;
@@ -782,10 +803,15 @@ function updateChatControls() {
     button.disabled = chatInFlight;
   }
   select.disabled = chatInFlight || !chatMode;
-  document.getElementById("chat-send").disabled = chatInFlight || !chatSelectionReady();
+  const send = document.getElementById("chat-send");
+  const picking = !document.getElementById("chat-picker").hidden;
+  send.disabled = chatInFlight || (picking && !chatSelectionReady());
+  if (!chatInFlight) send.textContent = picking ? "Confirmar envio" : "Enviar";
+  document.getElementById("compose-help").hidden = picking;
+  document.getElementById("cancel-picker").disabled = chatInFlight;
   setup.hidden = true;
   if (!chatMode) {
-    help.textContent = "Escolha onde a IA vai responder. Sua mensagem só será enviada quando você clicar em Enviar.";
+    help.textContent = "Escolha onde a IA vai responder. Sua mensagem só será enviada quando você confirmar o envio.";
   } else if (chatMode === "local") {
     help.textContent = LOCAL_CHAT_ROUTES.length
       ? "Sua mensagem será processada neste computador. Escolha um modelo local abaixo."
@@ -836,6 +862,7 @@ function renderChatOptions() {
 
 function chooseChatMode(mode) {
   if (chatInFlight || !["local", "online"].includes(mode) || mode === chatMode) return;
+  document.getElementById("chat-picker").hidden = false;
   chatMode = mode;
   document.getElementById("chat-model").value = "";
   document.getElementById("chat-error").hidden = true;
@@ -848,6 +875,14 @@ function chooseChatMode(mode) {
 function updateChatOptions(status, runtimePayload) {
   LOCAL_CHAT_ROUTES = buildLocalChatRoutes(runtimePayload, status);
   chatOnlineReady = status?.nvidia_ultra?.configured === true;
+  const setup = document.getElementById("first-setup");
+  setup.hidden = setupSkipped || chatOnlineReady || LOCAL_CHAT_ROUTES.length > 0 || !runtimePayload;
+  if (!setup.hidden) {
+    const available = Object.values(runtimePayload.runtimes ?? {}).some(r => r?.state === "available");
+    document.getElementById("setup-guide").textContent = available
+      ? "O Ollama está conectado. Veja os modelos locais para escolher uma IA ou explore o aplicativo agora."
+      : "Não conseguimos conectar ao Ollama. Para usar IA local, instale ou inicie o Ollama e clique em Atualizar status. Você também pode explorar o aplicativo agora.";
+  }
   renderChatOptions();
 }
 
@@ -878,7 +913,13 @@ async function submitChat(event) {
   const model = document.getElementById("chat-model").value;
   const error = document.getElementById("chat-error");
   const button = document.getElementById("chat-send");
-  if (!prompt || chatInFlight || !chatSelectionReady()) return;
+  if (!prompt || chatInFlight) return;
+  if (!chatSelectionReady()) {
+    document.getElementById("chat-picker").hidden = false;
+    updateChatControls();
+    document.getElementById("chat-mode-local").focus?.();
+    return;
+  }
   if (model === "ultra" && !window.confirm(
     "Esta mensagem será enviada ao endpoint gratuito da NVIDIA para processamento pelo Nemotron 3 Ultra. Deseja continuar?")) return;
 
@@ -918,10 +959,12 @@ async function submitChat(event) {
   } finally {
     chatInFlight = false;
     updateChatControls();
-    button.textContent = "Enviar";
+
   }
 }
 
+document.getElementById("skip-setup").addEventListener("click", skipSetup);
+document.getElementById("cancel-picker").addEventListener("click", cancelPicker);
 document.getElementById("chat-model").addEventListener("change", updateChatControls);
 for (const mode of ["local", "online"]) {
   document.getElementById(`chat-mode-${mode}`).addEventListener("click", () => chooseChatMode(mode));

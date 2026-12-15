@@ -17,6 +17,7 @@ class Node {
   querySelector(id) { return get(id.slice(1)); }
 }
 const nodes=new Map(), get=id=>{ if(!nodes.has(id)) nodes.set(id,new Node()); return nodes.get(id); };
+get('chat-picker').hidden=true;
 const links=['overview','chat','models','execution','hardware','diagnostics'].map(id=>Object.assign(new Node(),{hash:'#'+id}));
 let calls=[], confirmations=0, consent=false;
 const ctx={document:{getElementById:get,createElement:()=>new Node(),querySelectorAll:()=>links},
@@ -51,8 +52,14 @@ ctx.window.location.hash='#unknown'; run('selectView()'); assert.equal(get('chat
 
     def test_no_submission_before_destination_choice(self):
         self.check_js("""
-run('updateChatOptions(status,payload)'); assert.equal(get('chat-send').disabled,true);
+run('updateChatOptions(status,payload)'); assert.equal(get('chat-send').disabled,false);
+assert.equal(get('first-setup').hidden,true);
 get('chat-prompt').value='hello'; await run('submitChat({preventDefault(){}})'); assert.equal(calls.length,0);
+assert.equal(get('chat-picker').hidden,false);
+run('chooseChatMode("local"); cancelPicker()');
+assert.equal(get('chat-prompt').value,'hello');
+assert.equal(get('chat-picker').hidden,true);
+assert.equal(calls.length,0);
 """)
 
     def test_local_choice_never_contains_online_and_refresh_does_not_switch(self):
@@ -107,4 +114,34 @@ ctx.fetch=async(url,options)=>{calls.push({url,options}); return {ok:false,json:
 await run('submitChat({preventDefault(){}})'); assert.equal(calls.length,1);
 assert.equal(calls[0].url,'/v1/nvidia/chat'); assert.equal(get('chat-error').hidden,false);
 assert.equal(get('chat-prompt').value,'hello'); assert.equal(get('chat-mode-online').attrs['aria-pressed'],'true');
+""")
+
+
+    def test_skip_setup_survives_refresh_without_sending(self):
+        self.check_js("""
+get('chat-prompt').value='rascunho';
+run('updateChatOptions({}, {runtimes:{}})');
+assert.equal(get('first-setup').hidden,false);
+run('skipSetup(); updateChatOptions({}, {runtimes:{}})');
+assert.equal(get('first-setup').hidden,true);
+assert.equal(get('chat-prompt').value,'rascunho');
+assert.equal(calls.length,0);
+await run('submitChat({preventDefault(){}})');
+assert.equal(get('chat-picker').hidden,false);
+assert.equal(calls.length,0);
+""")
+
+    def test_compose_then_select_and_confirm_local(self):
+        self.check_js("""
+run('updateChatOptions({},payload)');
+assert.equal(get('first-setup').hidden,true);
+get('chat-prompt').value='teste local';
+await run('submitChat({preventDefault(){}})');
+run('chooseChatMode("local")');
+assert.equal(calls.length,0);
+assert.equal(get('chat-send').textContent,'Confirmar envio');
+await run('submitChat({preventDefault(){}})');
+assert.equal(calls.length,1);
+assert.equal(calls[0].url,'/v1/inference');
+assert.equal(JSON.parse(calls[0].options.body).prompt,'teste local');
 """)
