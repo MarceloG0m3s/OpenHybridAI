@@ -1,4 +1,4 @@
-"""Read-only, best-effort Linux resource telemetry, independent of runtime routing."""
+"""Read-only, best-effort resource telemetry, independent of runtime routing."""
 
 import csv
 import math
@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .discovery import _discover_gpus, _read_text
+from .discovery import WINDOWS, _discover_gpus, _read_text, windows_memory
 
 _GPU_FIELDS = ("utilization_percent", "vram_total_bytes", "vram_used_bytes",
                "temperature_c", "hotspot_c", "memory_temperature_c",
@@ -166,6 +166,14 @@ def collect_resources(*, proc_root=Path("/proc"), sys_root=Path("/sys"),
         raise ValueError("CPU sampling interval must be between 0.05 and 2 seconds.")
     started = datetime.now(timezone.utc).isoformat()
     start = time.monotonic()
+    if WINDOWS:
+        total, available = windows_memory()
+        memory = {"total_bytes": total, "available_bytes": available,
+                  "used_bytes": total - available if total is not None else None,
+                  "swap_total_bytes": None, "swap_used_bytes": None}
+        return {"started_at": started, "finished_at": datetime.now(timezone.utc).isoformat(),
+                "collection_seconds": round(time.monotonic() - start, 3),
+                "cpu": {"utilization_percent": None}, "memory": memory, "gpus": []}
     first = _cpu_counters(proc_root)
     time.sleep(cpu_sample_seconds)
     cpu = _cpu_percent(first, _cpu_counters(proc_root))

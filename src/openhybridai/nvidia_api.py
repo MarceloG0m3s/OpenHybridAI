@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 
+WINDOWS = os.name == "nt"
 _HOST = "integrate.api.nvidia.com"
 _PATH = "/v1/chat/completions"
 _MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
@@ -41,12 +42,16 @@ def _read_key_file(path):
 
 
 def _api_key():
+    if WINDOWS:
+        return os.environ.get(_KEY_NAME, "").strip()
     stored = _read_key_file(_key_file())
     return os.environ.get(_KEY_NAME, "").strip() if stored is None else stored
 
 
 def save_api_key(value):
     """Atomically store a key locally; an empty value disables file/env fallback."""
+    if WINDOWS:
+        raise OSError("Windows supports environment credentials only.")
     if not isinstance(value, str):
         raise ValueError("API key must be text.")
     key = value.strip()

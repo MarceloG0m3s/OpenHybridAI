@@ -1,5 +1,7 @@
 # Linux installation preview / Prévia de instalação Linux
 
+[Windows experimental · instalação e limites / installation and limits](WINDOWS.md)
+
 ## English
 
 This guide prepares the Linux/Bazzite alpha candidate from source; it does not announce a released alpha or a graphical installer. Windows is scheduled for the following version. Reference hardware support is limited to combinations actually validated; installing the package does not install Ollama, models or GPU drivers.

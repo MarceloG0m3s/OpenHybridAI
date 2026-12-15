@@ -97,6 +97,8 @@ def check_location(path, requirement=None, *, local_home=None):
                         "Storage outside the user home requires a mountpoint and UUID."
                     )
         else:
+            if os.name == "nt":
+                raise StorageGuardError("Linux mount requirements are unsupported on Windows.")
             mount = requirement.mountpoint.resolve()
             if not resolved.is_relative_to(mount):
                 raise StorageGuardError(f"Path is outside required mount {mount}.")
@@ -111,7 +113,7 @@ def check_location(path, requirement=None, *, local_home=None):
                 raise StorageGuardError(f"Storage path is not on required mount {mount}.")
             if "rw" not in options or "ro" in options:
                 raise StorageGuardError(f"Storage path is on a read-only mount: {existing}.")
-        if os.statvfs(existing).f_flag & os.ST_RDONLY:
+        if os.name != "nt" and os.statvfs(existing).f_flag & os.ST_RDONLY:
             raise StorageGuardError(f"Filesystem is read-only: {existing}.")
         if not os.access(existing, os.R_OK | os.W_OK | os.X_OK):
             raise StorageGuardError(f"Insufficient access permissions: {existing}.")
