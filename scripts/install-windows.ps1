@@ -16,21 +16,25 @@ function Test-CompatiblePython([string]$Candidate) {
 }
 
 function Find-CompatiblePython {
-    $default = Get-Command python -CommandType Application -ErrorAction SilentlyContinue
+    $default = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($default -and $default.Source -notlike '*\Microsoft\WindowsApps\python.exe' -and
         (Test-CompatiblePython $default.Source)) { return $default.Source }
 
     # Enumerate installed runtimes only. Never request installation from the launcher.
-    $launcher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue
+    $launcher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($launcher) {
         $entries = @()
-        try { $entries = & $launcher.Source -0p 2>$null } catch { $entries = @() }
+        try { $entries = & ($launcher.Source) "-0p" 2>$null } catch { $entries = @() }
         foreach ($entry in $entries) {
             if ($entry -match '([A-Za-z]:\\.+\\python\.exe)\s*$') {
                 $path = $Matches[1]
                 if (Test-CompatiblePython $path) { return $path }
             }
         }
+    }
+    foreach ($other in @(Get-Command python -CommandType Application -All -ErrorAction SilentlyContinue | Select-Object -Skip 1)) {
+        if ($other.Source -notlike '*\Microsoft\WindowsApps\python.exe' -and
+            (Test-CompatiblePython $other.Source)) { return $other.Source }
     }
     foreach ($version in '313', '312', '311') {
         foreach ($folder in "$env:LOCALAPPDATA\Programs\Python", $env:ProgramFiles) {

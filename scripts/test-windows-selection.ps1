@@ -9,7 +9,7 @@ try {
         '@if not "%1"=="-0p" exit /b 1'
         "@echo  -V:3.12 *        $real"
     ) -Encoding ascii
-    $env:PATH = "$shim;$oldPath"
+    $env:PATH = "$shim;$env:SystemRoot\System32;$env:SystemRoot"
     & "$PSScriptRoot\install-windows.ps1"
     $installed = "$env:LOCALAPPDATA\OpenHybridAI\app-venv\Scripts\python.exe"
     & $installed -I -c 'import sys; assert sys.version_info[:2] == (3,12)'
