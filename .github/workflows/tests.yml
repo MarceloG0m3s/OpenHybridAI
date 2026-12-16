@@ -57,6 +57,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Recover from incompatible default Python
+        if: matrix.python-version == '3.12'
+        shell: pwsh
+        run: ./scripts/test-windows-selection.ps1
       - name: Install and verify Start menu shortcut
         shell: pwsh
         run: |
