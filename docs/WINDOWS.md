@@ -10,7 +10,7 @@ Na raiz do projeto, em PowerShell como usuário comum:
 .\scripts\install-windows.ps1
 ```
 
-Se necessário, passe o caminho do Python com `-Python 'C:\caminho\python.exe'`. Respeite a política de scripts da máquina. O instalador cria um ambiente em `%LOCALAPPDATA%\OpenHybridAI\app-venv` e o atalho **OpenHybridAI** no menu Iniciar. Feche a sessão anterior antes de reinstalar. Não altera drivers, firewall, serviços ou inicialização do Windows.
+O instalador testa o Python padrão, as instalações listadas por `py -0p` e as pastas comuns do Python 3.13, 3.12 e 3.11. Você pode manter outras versões instaladas. Se necessário, passe o caminho do Python com `-Python 'C:\caminho\python.exe'`. Respeite a política de scripts da máquina. O instalador cria um ambiente em `%LOCALAPPDATA%\OpenHybridAI\app-venv` e o atalho **OpenHybridAI** no menu Iniciar. Feche a sessão anterior antes de reinstalar. Não altera drivers, firewall, serviços ou inicialização do Windows.
 
 1. Inicie o Ollama e abra o atalho. Mantenha a janela do terminal aberta. Se o navegador não abrir, acesse http://127.0.0.1:8765/#chat. Se a porta estiver ocupada, feche a instância anterior.
 2. Em Modelos locais, escolha um modelo compatível e confirme o download. A análise de memória é opcional. Para autorizar um modelo já instalado, consulte a configuração Ollama no [escopo do MVP](MVP_SCOPE.md). O padrão é 127.0.0.1 na porta 11434. Não copie caminhos, endereços PCI nem configurações de montagem do Linux.
@@ -24,7 +24,7 @@ A leitura de RAM usa a API do Windows. Uso de CPU, swap e telemetria de GPU fica
 
 ## English
 
-Use this writable source checkout with PowerShell and Python 3.11–3.13 including pip and venv. Run the command above as a standard user. Build tools require internet. The published alpha predates this work. The installer creates a per-user virtual environment and Start menu shortcut. Install Ollama separately, start it on loopback port 11434, launch OpenHybridAI and keep its console open. Confirm a catalog download or explicitly authorize an installed model. Select local chat, send a test, stop with Ctrl+C and reopen to check persistence.
+Use this writable source checkout with PowerShell and Python 3.11–3.13 including pip and venv. Run the command above as a standard user. The installer checks the default Python, installed interpreters listed by `py -0p` and common installation paths. Override discovery with `-Python` and the full interpreter path. Build tools require internet. The published alpha predates this work. The installer creates a per-user virtual environment and Start menu shortcut. Install Ollama separately, start it on loopback port 11434, launch OpenHybridAI and keep its console open. Confirm a catalog download or explicitly authorize an installed model. Select local chat, send a test, stop with Ctrl+C and reopen to check persistence.
 
 Use the profile paths listed above. Close the app before reinstalling. Remove only the shortcut and app-venv to uninstall. Keep configuration, state and models. Windows reads the optional NVIDIA key only from the process environment. Check free access before confirming online use.
 
